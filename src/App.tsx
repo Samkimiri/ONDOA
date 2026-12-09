@@ -1,13 +1,14 @@
-import { AnimatePresence, MotionConfig } from 'motion/react';
+import { MotionConfig } from 'motion/react';
 import { useEffect } from 'react';
 import { BatchToolbar } from './components/BatchToolbar';
 import { DropZone } from './components/DropZone';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { AlertCircleIcon, ImageIcon, XIcon } from './components/Icons';
-import { ImageCard } from './components/ImageCard';
+import { VirtualizedImageGrid } from './components/VirtualizedImageGrid';
 import { useImageQueue } from './hooks/useImageQueue';
 import { useTheme } from './hooks/useTheme';
+import { registerServiceWorker } from './services/registerServiceWorker';
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -27,13 +28,29 @@ export function App() {
   const {
     items,
     validationErrors,
+    isPaused,
+    qualityMode,
+    activeMode,
+    offlineReady,
+    warmupPercent,
+    batchStats,
+    concurrency,
     addFiles,
+    pauseQueue,
+    resumeQueue,
+    cancelQueue,
     removeItem,
     retryItem,
     updateBackground,
+    resolveResultBlob,
+    setQualityMode,
     clearAll,
     dismissErrors,
   } = useImageQueue();
+
+  useEffect(() => {
+    void registerServiceWorker();
+  }, []);
 
   useEffect(() => {
     const handlePaste = (event: ClipboardEvent) => {
@@ -73,7 +90,15 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex min-h-screen flex-col">
-        <Header theme={theme} onToggleTheme={toggleTheme} />
+        <Header
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          qualityMode={qualityMode}
+          onQualityModeChange={setQualityMode}
+          activeMode={activeMode}
+          offlineReady={offlineReady}
+          warmupPercent={warmupPercent}
+        />
 
         <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
           <DropZone currentCount={items.length} onFilesSelected={addFiles} />
@@ -103,7 +128,17 @@ export function App() {
             </div>
           )}
 
-          <BatchToolbar items={items} onClearAll={clearAll} />
+          <BatchToolbar
+            items={items}
+            batchStats={batchStats}
+            isPaused={isPaused}
+            concurrency={concurrency}
+            onPause={pauseQueue}
+            onResume={resumeQueue}
+            onCancel={cancelQueue}
+            onClearAll={clearAll}
+            resolveResultBlob={resolveResultBlob}
+          />
 
           {items.length === 0 ? (
             <section
@@ -117,24 +152,18 @@ export function App() {
                 No images yet
               </h3>
               <p className="mt-1 max-w-md text-xs text-slate-600 sm:text-sm dark:text-slate-400">
-                Add up to 10 photos above to strip their backgrounds cleanly, compare before
-                and after, swap in a custom backdrop, and export full-resolution PNGs.
+                Add any number of photos above to strip their backgrounds cleanly, compare
+                before and after, swap in a custom backdrop, and export full-resolution PNGs.
               </p>
             </section>
           ) : (
-            <section aria-label="Processed images" className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-              <AnimatePresence mode="popLayout">
-                {items.map((item) => (
-                  <ImageCard
-                    key={item.id}
-                    item={item}
-                    onRemove={removeItem}
-                    onRetry={retryItem}
-                    onBackgroundChange={updateBackground}
-                  />
-                ))}
-              </AnimatePresence>
-            </section>
+            <VirtualizedImageGrid
+              items={items}
+              onRemove={removeItem}
+              onRetry={retryItem}
+              onBackgroundChange={updateBackground}
+              resolveResultBlob={resolveResultBlob}
+            />
           )}
         </main>
 

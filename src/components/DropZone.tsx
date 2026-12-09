@@ -1,6 +1,5 @@
 import { motion } from 'motion/react';
 import { useRef, useState } from 'react';
-import { MAX_BATCH_SIZE } from '../utils/validation';
 import { ImageIcon, ShieldCheckIcon, UploadIcon } from './Icons';
 import { MotionButton } from './MotionButton';
 
@@ -14,13 +13,8 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
   const dragCounterRef = useRef(0);
   const [isDragging, setIsDragging] = useState(false);
 
-  const isAtLimit = currentCount >= MAX_BATCH_SIZE;
-  const remainingSlots = Math.max(0, MAX_BATCH_SIZE - currentCount);
-
   const openFilePicker = () => {
-    if (!isAtLimit) {
-      inputRef.current?.click();
-    }
+    inputRef.current?.click();
   };
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -34,9 +28,6 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
   const handleDragEnter = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    if (isAtLimit) {
-      return;
-    }
     dragCounterRef.current += 1;
     if (event.dataTransfer.types.includes('Files')) {
       setIsDragging(true);
@@ -46,9 +37,7 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
   const handleDragOver = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    if (!isAtLimit) {
-      event.dataTransfer.dropEffect = 'copy';
-    }
+    event.dataTransfer.dropEffect = 'copy';
   };
 
   const handleDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
@@ -66,10 +55,6 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
     dragCounterRef.current = 0;
     setIsDragging(false);
 
-    if (isAtLimit) {
-      return;
-    }
-
     const droppedFiles = Array.from(event.dataTransfer.files);
     if (droppedFiles.length > 0) {
       onFilesSelected(droppedFiles);
@@ -77,9 +62,6 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (isAtLimit) {
-      return;
-    }
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       openFilePicker();
@@ -97,7 +79,7 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
         ref={inputRef}
         type="file"
         multiple
-        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+        accept="image/jpeg,image/png,image/webp,image/avif,image/bmp,image/gif,.jpg,.jpeg,.png,.webp,.avif,.bmp,.gif"
         onChange={handleInputChange}
         className="sr-only"
         aria-label="Choose image files to remove background"
@@ -105,13 +87,8 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
 
       <motion.div
         role="button"
-        tabIndex={isAtLimit ? -1 : 0}
-        aria-disabled={isAtLimit}
-        aria-label={
-          isAtLimit
-            ? 'Batch limit of 10 images reached. Remove an image to add more.'
-            : 'Drop images here, press Enter to choose files, or paste from clipboard'
-        }
+        tabIndex={0}
+        aria-label="Drop images here, press Enter to choose files, or paste from clipboard"
         onClick={openFilePicker}
         onKeyDown={handleKeyDown}
         onDragEnter={handleDragEnter}
@@ -120,12 +97,10 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
         onDrop={handleDrop}
         animate={{ scale: isDragging ? 1.015 : 1 }}
         transition={{ duration: 0.18, ease: 'easeOut' }}
-        className={`group relative flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors sm:px-10 sm:py-12 ${
-          isAtLimit
-            ? 'cursor-not-allowed border-slate-200 bg-slate-100/70 opacity-75 dark:border-slate-800 dark:bg-slate-900/50'
-            : isDragging
-              ? 'cursor-copy border-teal-500 bg-teal-50/80 shadow-md dark:border-teal-400 dark:bg-teal-950/35'
-              : 'cursor-pointer border-slate-300 bg-white hover:border-teal-500/70 hover:bg-slate-50/80 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-teal-400/70 dark:hover:bg-slate-900/80'
+        className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors sm:px-10 sm:py-12 ${
+          isDragging
+            ? 'cursor-copy border-teal-500 bg-teal-50/80 shadow-md dark:border-teal-400 dark:bg-teal-950/35'
+            : 'border-slate-300 bg-white hover:border-teal-500/70 hover:bg-slate-50/80 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-teal-400/70 dark:hover:bg-slate-900/80'
         }`}
       >
         <div
@@ -139,23 +114,17 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
         </div>
 
         <h2 className="text-base font-semibold text-slate-900 sm:text-lg dark:text-white">
-          {isAtLimit
-            ? 'Batch limit reached (10 / 10 images)'
-            : isDragging
-              ? 'Drop your images to start'
-              : 'Drop images here, paste, or browse'}
+          {isDragging ? 'Drop your images to start' : 'Drop images here, paste, or browse'}
         </h2>
 
-        <p className="mt-1.5 max-w-md text-xs text-slate-600 sm:text-sm dark:text-slate-400">
-          {isAtLimit
-            ? 'Download your results or remove an image card to upload more.'
-            : 'Supports JPG, PNG, and WebP up to 15 MB each. Paste anytime with Ctrl+V / Cmd+V.'}
+        <p className="mt-1.5 max-w-lg text-xs text-slate-600 sm:text-sm dark:text-slate-400">
+          Supports JPG, PNG, WebP, AVIF, BMP, and GIF — any file size or batch count.
+          Paste anytime with Ctrl+V / Cmd+V.
         </p>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <MotionButton
             variant="primary"
-            disabled={isAtLimit}
             onClick={(event) => {
               event.stopPropagation();
               openFilePicker();
@@ -166,8 +135,7 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
           </MotionButton>
 
           <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-            {currentCount} / {MAX_BATCH_SIZE} used
-            {!isAtLimit && currentCount > 0 ? ` · ${remainingSlots} left` : ''}
+            {currentCount > 0 ? `${currentCount} in workspace` : 'Unlimited batch · Free'}
           </span>
         </div>
 
