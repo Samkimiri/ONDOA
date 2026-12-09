@@ -443,12 +443,18 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const data = event.data;
   if (data.type === 'init') {
     applyThreadHint(data.numThreads);
-    const config = buildImglyConfig(
-      data.executionMode === 'webgpu' ? 'gpu' : 'cpu',
-      data.model,
-    );
+    const device = data.executionMode === 'webgpu' ? 'gpu' : 'cpu';
+    const config = buildImglyConfig(device, data.model);
     void preload(config)
-      .then(() => {
+      .then(async () => {
+        if (device === 'gpu') {
+          // Verify WebGPU inference actually completes (catches broken/stalled headless adapters)
+          const smokeBytes = new Uint8ClampedArray(16 * 16 * 4);
+          const smokeBlob = new Blob([smokeBytes], {
+            type: 'image/x-rgba8;width=16;height=16',
+          });
+          await removeBackground(smokeBlob, config);
+        }
         const res: WorkerResponse = {
           type: 'init-done',
           requestId: data.requestId,

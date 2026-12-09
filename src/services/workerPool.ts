@@ -136,6 +136,7 @@ export class BackgroundRemovalPool {
   private maxWorkersCap: number;
   private preferredPoolOverride?: number;
   private webgpuDisabled = false;
+  private warmupPromise: Promise<ExecutionMode> | null = null;
   private disposed = false;
 
   constructor(capabilities: RuntimeCapabilities, preferredPoolOverride?: number) {
@@ -181,43 +182,54 @@ export class BackgroundRemovalPool {
     quality: QualityMode,
     onProgress?: (loadedBytes: number, totalBytes: number) => void,
   ): Promise<ExecutionMode> {
-    const model: ModelVariant = qualityToModel(quality);
-    const candidateModes: ExecutionMode[] = [];
-    if (this.capabilities.webgpu && !this.webgpuDisabled) {
-      candidateModes.push('webgpu');
-    }
-    if (this.capabilities.crossOriginIsolated && this.capabilities.hardwareConcurrency > 1) {
-      candidateModes.push('wasm-mt');
-    }
-    candidateModes.push('wasm-st');
+    const run = (async (): Promise<ExecutionMode> => {
+      const model: ModelVariant = qualityToModel(quality);
+      const candidateModes: ExecutionMode[] = [];
+      if (this.capabilities.webgpu && !this.webgpuDisabled) {
+        candidateModes.push('webgpu');
+      }
+      if (this.capabilities.crossOriginIsolated && this.capabilities.hardwareConcurrency > 1) {
+        candidateModes.push('wasm-mt');
+      }
+      candidateModes.push('wasm-st');
 
-    let lastError: unknown;
-    for (const mode of candidateModes) {
-      try {
-        await preloadModelAssets(model, mode === 'webgpu', onProgress);
-        const key = `${mode}:${model}`;
-        const poolSize = this.getEffectivePoolSize(mode);
-        const threads = computeWorkerThreads(this.capabilities, mode, poolSize);
-        const slot = this.createOrGetSlot(key, mode, threads);
-        slot.busy = true;
+      let lastError: unknown;
+      for (const mode of candidateModes) {
         try {
-          await this.initSlot(slot, mode, threads, model);
-        } finally {
-          slot.busy = false;
-          this.notifyWaiters();
-        }
-        return mode;
-      } catch (err) {
-        lastError = err;
-        if (mode === 'webgpu') {
-          this.webgpuDisabled = true;
+          await preloadModelAssets(model, mode === 'webgpu', onProgress);
+          const key = `${mode}:${model}`;
+          const poolSize = this.getEffectivePoolSize(mode);
+          const threads = computeWorkerThreads(this.capabilities, mode, poolSize);
+          const slot = this.createOrGetSlot(key, mode, threads);
+          slot.busy = true;
+          try {
+            await this.initSlot(slot, mode, threads, model);
+          } finally {
+            slot.busy = false;
+            this.notifyWaiters();
+          }
+          return mode;
+        } catch (err) {
+          lastError = err;
+          if (mode === 'webgpu') {
+            this.webgpuDisabled = true;
+          }
         }
       }
-    }
 
-    throw lastError instanceof Error
-      ? lastError
-      : new Error('Model warmup failed across available runtimes.');
+      throw lastError instanceof Error
+        ? lastError
+        : new Error('Model warmup failed across available runtimes.');
+    })();
+
+    this.warmupPromise = run;
+    try {
+      return await run;
+    } finally {
+      if (this.warmupPromise === run) {
+        this.warmupPromise = null;
+      }
+    }
   }
 
   async processImage(
@@ -225,6 +237,10 @@ export class BackgroundRemovalPool {
     quality: QualityMode,
     callbacks: PoolProcessCallbacks,
   ): Promise<PoolProcessResult> {
+    if (this.warmupPromise) {
+      await this.warmupPromise.catch(() => undefined);
+    }
+
     const effectiveCaps: RuntimeCapabilities = {
       ...this.capabilities,
       webgpu: this.capabilities.webgpu && !this.webgpuDisabled,
@@ -397,7 +413,7 @@ export class BackgroundRemovalPool {
     model: ModelVariant,
   ): Promise<void> {
     const requestId = crypto.randomUUID();
-    const timeoutMs = executionMode === 'webgpu' ? 25_000 : 60_000;
+    const timeoutMs = executionMode === 'webgpu' ? 10_000 : 60_000;
     return new Promise<void>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         slot.worker.removeEventListener('message', handleMessage);
