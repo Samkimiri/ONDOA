@@ -97,16 +97,15 @@ export function computePoolSize(
   } else if (executionMode === 'webgpu') {
     base = capabilities.deviceMemoryGb >= 4 ? 2 : 1;
   } else if (executionMode === 'wasm-mt') {
-    const byCores = Math.floor(capabilities.hardwareConcurrency / 2);
-    const byMem = capabilities.deviceMemoryGb >= 8 ? 4 : 2;
-    base = Math.max(1, Math.min(4, byCores, byMem));
+    const byMem = capabilities.deviceMemoryGb >= 6 ? 4 : 2;
+    base = Math.max(1, Math.min(4, capabilities.hardwareConcurrency, byMem));
   } else {
     base = Math.max(
       1,
       Math.min(
         4,
         capabilities.hardwareConcurrency,
-        capabilities.deviceMemoryGb >= 8 ? 4 : 2,
+        capabilities.deviceMemoryGb >= 6 ? 4 : 2,
       ),
     );
   }

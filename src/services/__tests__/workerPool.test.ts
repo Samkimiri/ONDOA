@@ -39,6 +39,14 @@ describe('computePoolSize', () => {
     };
     expect(computePoolSize(midTier, 'wasm-mt')).toBe(2);
     expect(computePoolSize(midTier, 'wasm-mt', 1)).toBe(1);
+
+    const fourCore8Gb = {
+      webgpu: false,
+      crossOriginIsolated: true,
+      hardwareConcurrency: 4,
+      deviceMemoryGb: 8,
+    };
+    expect(computePoolSize(fourCore8Gb, 'wasm-mt')).toBe(4);
   });
 });
 
