@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@imgly/background-removal": "^1.7.0",
-    "jszip": "^3.10.2",
+    "client-zip": "^2.6.0",
     "motion": "^15.0.2",
     "onnxruntime-web": "^1.21.0",
     "react": "^19.3.1",
