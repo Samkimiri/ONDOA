@@ -177,6 +177,11 @@ export function useImageQueue() {
         const pool = await getBackgroundRemovalPool();
         setConcurrency(pool.getCurrentConcurrency());
 
+        const pendingCount = itemsRef.current.filter(
+          (item) => item.status === 'queued' || item.status === 'processing',
+        ).length;
+        const preferSolo = pendingCount <= 1 && activeIdsRef.current.size <= 1;
+
         const result = await removeImageBackground(
           targetItem.file,
           qualityRef.current,
@@ -192,6 +197,7 @@ export function useImageQueue() {
           (mode) => {
             setActiveMode(mode);
           },
+          preferSolo,
         );
 
         setOfflineReady(true);

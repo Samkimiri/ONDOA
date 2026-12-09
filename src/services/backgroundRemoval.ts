@@ -50,10 +50,16 @@ export async function removeImageBackground(
   quality: QualityMode,
   onProgress: (progress: ProcessingProgress) => void,
   onModeActive?: (mode: ExecutionMode, stepLabel: string) => void,
+  preferSoloMaxThreads: boolean = false,
 ): Promise<PoolProcessResult> {
   const pool = await getBackgroundRemovalPool();
-  return pool.processImage(file, quality, {
-    onProgress,
-    onModeActive,
-  });
+  return pool.processImage(
+    file,
+    quality,
+    {
+      onProgress,
+      onModeActive,
+    },
+    preferSoloMaxThreads,
+  );
 }

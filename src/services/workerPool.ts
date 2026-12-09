@@ -127,6 +127,38 @@ export function computeWorkerThreads(
   return Math.max(1, Math.floor(capabilities.hardwareConcurrency / Math.max(1, poolSize)));
 }
 
+export interface WorkerStepConfig {
+  numThreads: number;
+  slotKey: string;
+  useSolo: boolean;
+}
+
+/**
+ * Resolves the thread count and worker slot key for an inference step,
+ * opting into all available threads only when a solo job actually gains threads.
+ */
+export function resolveWorkerStepConfig(
+  capabilities: RuntimeCapabilities,
+  executionMode: ExecutionMode,
+  model: ModelVariant,
+  poolSize: number,
+  preferSoloMaxThreads: boolean = false,
+): WorkerStepConfig {
+  const normalThreads = computeWorkerThreads(capabilities, executionMode, poolSize);
+  const soloThreads = computeWorkerThreads(capabilities, executionMode, 1);
+  const useSolo =
+    preferSoloMaxThreads &&
+    executionMode === 'wasm-mt' &&
+    soloThreads > normalThreads;
+  return {
+    numThreads: useSolo ? soloThreads : normalThreads,
+    slotKey: useSolo
+      ? `${executionMode}:solo:${model}`
+      : `${executionMode}:${model}`,
+    useSolo,
+  };
+}
+
 export class BackgroundRemovalPool {
   private readonly capabilities: RuntimeCapabilities;
   private readonly slots: WorkerSlot[] = [];
@@ -235,6 +267,7 @@ export class BackgroundRemovalPool {
     file: File,
     quality: QualityMode,
     callbacks: PoolProcessCallbacks,
+    preferSoloMaxThreads: boolean = false,
   ): Promise<PoolProcessResult> {
     if (this.warmupPromise) {
       await this.warmupPromise.catch(() => undefined);
@@ -257,7 +290,12 @@ export class BackgroundRemovalPool {
           await preloadModelAssets(fallbackStep.model, false);
         }
         callbacks.onModeActive?.(fallbackStep.executionMode, fallbackStep.label);
-        return await this.runStepInWorker(file, fallbackStep, callbacks.onProgress);
+        return await this.runStepInWorker(
+          file,
+          fallbackStep,
+          callbacks.onProgress,
+          preferSoloMaxThreads,
+        );
       },
       {
         onStepFallback: (failedStep) => {
@@ -448,6 +486,7 @@ export class BackgroundRemovalPool {
     file: File,
     step: FallbackStep,
     onProgress: (progress: ProcessingProgress) => void,
+    preferSoloMaxThreads: boolean = false,
   ): Promise<{
     resultBlob: Blob;
     thumbnailBlob: Blob;
@@ -456,12 +495,13 @@ export class BackgroundRemovalPool {
     durationMs: number;
   }> {
     const limit = this.getEffectivePoolSize(step.executionMode);
-    const numThreads = computeWorkerThreads(
+    const { numThreads, slotKey: key } = resolveWorkerStepConfig(
       this.capabilities,
       step.executionMode,
+      step.model,
       limit,
+      preferSoloMaxThreads,
     );
-    const key = `${step.executionMode}:${step.model}`;
     const slot = await this.acquireSlot(key, step.executionMode, numThreads);
     const jobId = crypto.randomUUID();
     const timeoutMs = step.executionMode === 'webgpu' ? 25_000 : 120_000;

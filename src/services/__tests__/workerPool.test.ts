@@ -3,6 +3,7 @@ import {
   BackgroundRemovalPool,
   computePoolSize,
   computeWorkerThreads,
+  resolveWorkerStepConfig,
 } from '../workerPool';
 
 describe('computePoolSize', () => {
@@ -81,5 +82,51 @@ describe('BackgroundRemovalPool pressure adaptation', () => {
     expect(pool.shrinkPoolOnPressure()).toBe(1);
     expect(pool.getCurrentConcurrency()).toBe(1);
     expect(pool.shrinkPoolOnPressure()).toBe(1);
+  });
+});
+
+describe('resolveWorkerStepConfig', () => {
+  const caps = {
+    webgpu: true,
+    crossOriginIsolated: true,
+    hardwareConcurrency: 8,
+    deviceMemoryGb: 8,
+  };
+
+  it('uses all threads and solo slot key for wasm-mt when preferSoloMaxThreads is true and poolSize > 1', () => {
+    expect(resolveWorkerStepConfig(caps, 'wasm-mt', 'isnet_quint8', 4, true)).toEqual({
+      useSolo: true,
+      numThreads: 8,
+      slotKey: 'wasm-mt:solo:isnet_quint8',
+    });
+  });
+
+  it('uses pooled threads and standard slot key for wasm-mt when preferSoloMaxThreads is false', () => {
+    expect(resolveWorkerStepConfig(caps, 'wasm-mt', 'isnet_quint8', 4, false)).toEqual({
+      useSolo: false,
+      numThreads: 2,
+      slotKey: 'wasm-mt:isnet_quint8',
+    });
+  });
+
+  it('reuses standard warmed slot when poolSize is 1 and solo adds no threads', () => {
+    expect(resolveWorkerStepConfig(caps, 'wasm-mt', 'isnet_quint8', 1, true)).toEqual({
+      useSolo: false,
+      numThreads: 8,
+      slotKey: 'wasm-mt:isnet_quint8',
+    });
+  });
+
+  it('ignores preferSoloMaxThreads for wasm-st and webgpu', () => {
+    expect(resolveWorkerStepConfig(caps, 'wasm-st', 'isnet_quint8', 4, true)).toEqual({
+      useSolo: false,
+      numThreads: 1,
+      slotKey: 'wasm-st:isnet_quint8',
+    });
+    expect(resolveWorkerStepConfig(caps, 'webgpu', 'isnet_fp16', 2, true)).toEqual({
+      useSolo: false,
+      numThreads: 1,
+      slotKey: 'webgpu:isnet_fp16',
+    });
   });
 });
