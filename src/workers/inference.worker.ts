@@ -1,4 +1,4 @@
-import { preload, segmentForeground, type Config } from '@imgly/background-removal';
+import { preload, removeBackground, type Config } from '@imgly/background-removal';
 import { cachedModelFetch, MODEL_PUBLIC_PATH } from '../services/modelCache';
 import type {
   ExecutionMode,
@@ -140,29 +140,41 @@ async function maskBlobToOffscreenCanvas(maskBlob: Blob): Promise<OffscreenCanva
   return maskCanvas;
 }
 
-async function runSegmentationMask(
-  inputRgbaBlob: Blob,
-  step: FallbackStep,
-  onProgress?: (progress: ProcessingProgress) => void,
-): Promise<OffscreenCanvas> {
-  const config: Config = {
+function buildImglyConfig(
+  device: 'gpu' | 'cpu',
+  model: ModelVariant,
+  progress?: Config['progress'],
+): Config {
+  return {
     publicPath: MODEL_PUBLIC_PATH,
-    device: step.device,
-    model: step.model,
+    device,
+    model,
     proxyToWorker: false,
     rescale: false,
     output: {
       format: 'image/x-rgba8',
       quality: 1,
     },
-    progress: onProgress
+    ...(progress ? { progress } : {}),
+  };
+}
+
+async function runSegmentationMask(
+  inputRgbaBlob: Blob,
+  step: FallbackStep,
+  onProgress?: (progress: ProcessingProgress) => void,
+): Promise<OffscreenCanvas> {
+  const config = buildImglyConfig(
+    step.device,
+    step.model,
+    onProgress
       ? (key: string, current: number, total: number) => {
           onProgress(mapProgress(key, current, total));
         }
       : undefined,
-  };
+  );
 
-  const maskBlob = await segmentForeground(inputRgbaBlob, config);
+  const maskBlob = await removeBackground(inputRgbaBlob, config);
   return maskBlobToOffscreenCanvas(maskBlob);
 }
 
@@ -431,12 +443,10 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const data = event.data;
   if (data.type === 'init') {
     applyThreadHint(data.numThreads);
-    const config: Config = {
-      publicPath: MODEL_PUBLIC_PATH,
-      device: data.executionMode === 'webgpu' ? 'gpu' : 'cpu',
-      model: data.model,
-      proxyToWorker: false,
-    };
+    const config = buildImglyConfig(
+      data.executionMode === 'webgpu' ? 'gpu' : 'cpu',
+      data.model,
+    );
     void preload(config)
       .then(() => {
         const res: WorkerResponse = {

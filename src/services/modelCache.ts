@@ -94,6 +94,7 @@ export async function cachedModelFetch(
 }
 
 const inflightPreloads = new Map<string, Promise<void>>();
+const completedPreloads = new Set<string>();
 
 export function preloadModelAssets(
   model: 'isnet_quint8' | 'isnet_fp16',
@@ -101,6 +102,9 @@ export function preloadModelAssets(
   onProgress?: (loadedBytes: number, totalBytes: number) => void,
 ): Promise<void> {
   const cacheKey = `${model}:${includeWebGpuWasm ? 'gpu' : 'cpu'}`;
+  if (completedPreloads.has(cacheKey)) {
+    return Promise.resolve();
+  }
   const existing = inflightPreloads.get(cacheKey);
   if (existing) {
     return existing;
@@ -170,6 +174,7 @@ export function preloadModelAssets(
         workerLoop(),
       ),
     );
+    completedPreloads.add(cacheKey);
   })().finally(() => {
     inflightPreloads.delete(cacheKey);
   });

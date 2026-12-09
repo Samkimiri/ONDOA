@@ -39,10 +39,17 @@ interface WorkerSlot {
   activeJobReject: ((err: Error) => void) | null;
 }
 
+interface GpuAdapterLike {
+  isFallbackAdapter?: boolean;
+  info?: {
+    isFallbackAdapter?: boolean;
+  };
+}
+
 type NavigatorWithMemory = Navigator & {
   deviceMemory?: number;
   gpu?: {
-    requestAdapter?: () => Promise<unknown | null>;
+    requestAdapter?: () => Promise<GpuAdapterLike | null>;
   };
 };
 
@@ -54,8 +61,11 @@ export async function detectRuntimeCapabilities(): Promise<RuntimeCapabilities> 
   let hasWebGpu = false;
   if (nav?.gpu && typeof nav.gpu.requestAdapter === 'function') {
     try {
-      const adapter = await nav.gpu.requestAdapter();
-      hasWebGpu = adapter !== null;
+      const adapter = (await nav.gpu.requestAdapter()) as GpuAdapterLike | null;
+      const isSoftwareFallback = Boolean(
+        adapter?.isFallbackAdapter || adapter?.info?.isFallbackAdapter,
+      );
+      hasWebGpu = adapter !== null && !isSoftwareFallback;
     } catch {
       hasWebGpu = false;
     }
@@ -112,11 +122,8 @@ export function computeWorkerThreads(
   executionMode: ExecutionMode,
   poolSize: number,
 ): number {
-  if (executionMode === 'wasm-st') {
+  if (executionMode === 'wasm-st' || executionMode === 'webgpu') {
     return 1;
-  }
-  if (executionMode === 'webgpu') {
-    return Math.max(1, Math.min(2, capabilities.hardwareConcurrency));
   }
   return Math.max(1, Math.floor(capabilities.hardwareConcurrency / Math.max(1, poolSize)));
 }
@@ -128,6 +135,7 @@ export class BackgroundRemovalPool {
   private nextSlotId = 1;
   private maxWorkersCap: number;
   private preferredPoolOverride?: number;
+  private webgpuDisabled = false;
   private disposed = false;
 
   constructor(capabilities: RuntimeCapabilities, preferredPoolOverride?: number) {
@@ -174,28 +182,42 @@ export class BackgroundRemovalPool {
     onProgress?: (loadedBytes: number, totalBytes: number) => void,
   ): Promise<ExecutionMode> {
     const model: ModelVariant = qualityToModel(quality);
-    const mode: ExecutionMode = this.capabilities.webgpu
-      ? 'webgpu'
-      : this.capabilities.crossOriginIsolated && this.capabilities.hardwareConcurrency > 1
-        ? 'wasm-mt'
-        : 'wasm-st';
+    const candidateModes: ExecutionMode[] = [];
+    if (this.capabilities.webgpu && !this.webgpuDisabled) {
+      candidateModes.push('webgpu');
+    }
+    if (this.capabilities.crossOriginIsolated && this.capabilities.hardwareConcurrency > 1) {
+      candidateModes.push('wasm-mt');
+    }
+    candidateModes.push('wasm-st');
 
-    await preloadModelAssets(model, mode === 'webgpu', onProgress);
-
-    // Pre-initialize one worker so the first user image starts inference immediately
-    const key = `${mode}:${model}`;
-    const poolSize = this.getEffectivePoolSize(mode);
-    const threads = computeWorkerThreads(this.capabilities, mode, poolSize);
-    const slot = this.createOrGetSlot(key, mode, threads);
-    slot.busy = true;
-    try {
-      await this.initSlot(slot, mode, threads, model);
-    } finally {
-      slot.busy = false;
-      this.notifyWaiters();
+    let lastError: unknown;
+    for (const mode of candidateModes) {
+      try {
+        await preloadModelAssets(model, mode === 'webgpu', onProgress);
+        const key = `${mode}:${model}`;
+        const poolSize = this.getEffectivePoolSize(mode);
+        const threads = computeWorkerThreads(this.capabilities, mode, poolSize);
+        const slot = this.createOrGetSlot(key, mode, threads);
+        slot.busy = true;
+        try {
+          await this.initSlot(slot, mode, threads, model);
+        } finally {
+          slot.busy = false;
+          this.notifyWaiters();
+        }
+        return mode;
+      } catch (err) {
+        lastError = err;
+        if (mode === 'webgpu') {
+          this.webgpuDisabled = true;
+        }
+      }
     }
 
-    return mode;
+    throw lastError instanceof Error
+      ? lastError
+      : new Error('Model warmup failed across available runtimes.');
   }
 
   async processImage(
@@ -203,11 +225,15 @@ export class BackgroundRemovalPool {
     quality: QualityMode,
     callbacks: PoolProcessCallbacks,
   ): Promise<PoolProcessResult> {
-    const chain = buildFallbackChain(quality, this.capabilities);
+    const effectiveCaps: RuntimeCapabilities = {
+      ...this.capabilities,
+      webgpu: this.capabilities.webgpu && !this.webgpuDisabled,
+    };
+    const chain = buildFallbackChain(quality, effectiveCaps);
     const primaryModel = qualityToModel(quality);
 
     // Ensure model assets are cached once before parallel workers fetch them
-    await preloadModelAssets(primaryModel, this.capabilities.webgpu);
+    await preloadModelAssets(primaryModel, effectiveCaps.webgpu);
 
     const { result, step, usedFallback } = await runWithFallbackChain(
       chain,
@@ -219,6 +245,11 @@ export class BackgroundRemovalPool {
         return await this.runStepInWorker(file, fallbackStep, callbacks.onProgress);
       },
       {
+        onStepFallback: (failedStep) => {
+          if (failedStep.executionMode === 'webgpu') {
+            this.webgpuDisabled = true;
+          }
+        },
         onMemoryPressure: () => {
           this.shrinkPoolOnPressure();
         },
@@ -366,10 +397,18 @@ export class BackgroundRemovalPool {
     model: ModelVariant,
   ): Promise<void> {
     const requestId = crypto.randomUUID();
+    const timeoutMs = executionMode === 'webgpu' ? 25_000 : 60_000;
     return new Promise<void>((resolve, reject) => {
+      const timer = window.setTimeout(() => {
+        slot.worker.removeEventListener('message', handleMessage);
+        this.removeSlot(slot);
+        reject(new Error(`Worker init (${executionMode}) timed out after ${timeoutMs}ms.`));
+      }, timeoutMs);
+
       const handleMessage = (event: MessageEvent<WorkerResponse>) => {
         const msg = event.data;
         if (msg.type === 'init-done' && msg.requestId === requestId) {
+          window.clearTimeout(timer);
           slot.worker.removeEventListener('message', handleMessage);
           if (msg.ok) {
             resolve();
@@ -410,10 +449,21 @@ export class BackgroundRemovalPool {
     const key = `${step.executionMode}:${step.model}`;
     const slot = await this.acquireSlot(key, step.executionMode, numThreads);
     const jobId = crypto.randomUUID();
+    const timeoutMs = step.executionMode === 'webgpu' ? 25_000 : 120_000;
 
     try {
       return await new Promise((resolve, reject) => {
-        slot.activeJobReject = reject;
+        const timer = window.setTimeout(() => {
+          slot.worker.removeEventListener('message', handleMessage);
+          slot.activeJobReject = null;
+          this.removeSlot(slot);
+          reject(new Error(`Inference (${step.label}) timed out after ${timeoutMs}ms.`));
+        }, timeoutMs);
+
+        slot.activeJobReject = (err: Error) => {
+          window.clearTimeout(timer);
+          reject(err);
+        };
 
         const handleMessage = (event: MessageEvent<WorkerResponse>) => {
           const msg = event.data;
@@ -425,6 +475,7 @@ export class BackgroundRemovalPool {
             return;
           }
 
+          window.clearTimeout(timer);
           slot.worker.removeEventListener('message', handleMessage);
           slot.activeJobReject = null;
 

@@ -52,6 +52,7 @@ describe('computeWorkerThreads', () => {
     };
 
     expect(computeWorkerThreads(caps, 'wasm-st', 4)).toBe(1);
+    expect(computeWorkerThreads(caps, 'webgpu', 2)).toBe(1);
     expect(computeWorkerThreads(caps, 'wasm-mt', 4)).toBe(2);
     expect(computeWorkerThreads(caps, 'wasm-mt', 2)).toBe(4);
   });
