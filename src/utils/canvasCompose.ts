@@ -1,19 +1,65 @@
-import JSZip from 'jszip';
-import type { BackgroundOption, ImageItem } from '../types/image';
-import { buildUniqueDownloadNames, buildZipFilename } from './downloadNaming';
+import type { BackgroundOption } from '../types/image';
 
-function loadImageFromUrl(url: string): Promise<HTMLImageElement> {
-  return new Promise<HTMLImageElement>((resolve, reject) => {
-    const image = new Image();
-    image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Failed to load image for export.'));
-    image.src = url;
-  });
+type DrawableSource = ImageBitmap | HTMLImageElement;
+
+async function decodeDrawable(source: Blob | string): Promise<{
+  drawable: DrawableSource;
+  width: number;
+  height: number;
+  cleanup: () => void;
+}> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const blob =
+        typeof source === 'string' ? await (await fetch(source)).blob() : source;
+      const bitmap = await createImageBitmap(blob);
+      return {
+        drawable: bitmap,
+        width: bitmap.width,
+        height: bitmap.height,
+        cleanup: () => bitmap.close(),
+      };
+    } catch {
+      // Fall back to HTMLImageElement below
+    }
+  }
+
+  const url = typeof source === 'string' ? source : URL.createObjectURL(source);
+  const revokeAfter = typeof source !== 'string';
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('Failed to load image for export.'));
+      image.src = url;
+    });
+    return {
+      drawable: img,
+      width: img.naturalWidth,
+      height: img.naturalHeight,
+      cleanup: () => {
+        if (revokeAfter) {
+          URL.revokeObjectURL(url);
+        }
+      },
+    };
+  } catch (error) {
+    if (revokeAfter) {
+      URL.revokeObjectURL(url);
+    }
+    throw error;
+  }
 }
 
-function canvasToPngBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+async function encodeCanvasToPng(
+  canvas: OffscreenCanvas | HTMLCanvasElement,
+): Promise<Blob> {
+  if (typeof OffscreenCanvas !== 'undefined' && canvas instanceof OffscreenCanvas) {
+    return canvas.convertToBlob({ type: 'image/png' });
+  }
+  const htmlCanvas = canvas as HTMLCanvasElement;
   return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob((blob) => {
+    htmlCanvas.toBlob((blob) => {
       if (blob) {
         resolve(blob);
       } else {
@@ -31,17 +77,23 @@ export async function composeResultBlob(
     return resultBlob;
   }
 
-  const fgUrl = URL.createObjectURL(resultBlob);
+  const fg = await decodeDrawable(resultBlob);
+  let bg: Awaited<ReturnType<typeof decodeDrawable>> | null = null;
+  let canvas: OffscreenCanvas | HTMLCanvasElement | null = null;
+
   try {
-    const fgImage = await loadImageFromUrl(fgUrl);
-    const width = fgImage.naturalWidth;
-    const height = fgImage.naturalHeight;
+    const width = fg.width;
+    const height = fg.height;
 
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas =
+      typeof OffscreenCanvas !== 'undefined'
+        ? new OffscreenCanvas(width, height)
+        : Object.assign(document.createElement('canvas'), { width, height });
 
-    const ctx = canvas.getContext('2d');
+    const ctx = canvas.getContext('2d') as
+      | OffscreenCanvasRenderingContext2D
+      | CanvasRenderingContext2D
+      | null;
     if (!ctx) {
       throw new Error('Browser 2D canvas context is unavailable.');
     }
@@ -50,19 +102,24 @@ export async function composeResultBlob(
       ctx.fillStyle = background.color;
       ctx.fillRect(0, 0, width, height);
     } else if (background.type === 'image') {
-      const bgImage = await loadImageFromUrl(background.imageUrl);
-      const scale = Math.max(width / bgImage.naturalWidth, height / bgImage.naturalHeight);
-      const drawWidth = bgImage.naturalWidth * scale;
-      const drawHeight = bgImage.naturalHeight * scale;
+      bg = await decodeDrawable(background.imageUrl);
+      const scale = Math.max(width / bg.width, height / bg.height);
+      const drawWidth = bg.width * scale;
+      const drawHeight = bg.height * scale;
       const offsetX = (width - drawWidth) / 2;
       const offsetY = (height - drawHeight) / 2;
-      ctx.drawImage(bgImage, offsetX, offsetY, drawWidth, drawHeight);
+      ctx.drawImage(bg.drawable, offsetX, offsetY, drawWidth, drawHeight);
     }
 
-    ctx.drawImage(fgImage, 0, 0, width, height);
-    return await canvasToPngBlob(canvas);
+    ctx.drawImage(fg.drawable, 0, 0, width, height);
+    return await encodeCanvasToPng(canvas);
   } finally {
-    URL.revokeObjectURL(fgUrl);
+    fg.cleanup();
+    bg?.cleanup();
+    if (canvas) {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
   }
 }
 
@@ -79,33 +136,4 @@ export function triggerBlobDownload(blob: Blob, filename: string): void {
   window.setTimeout(() => {
     URL.revokeObjectURL(url);
   }, 1000);
-}
-
-export async function downloadAllAsZip(items: readonly ImageItem[]): Promise<void> {
-  const readyItems = items.filter(
-    (item): item is ImageItem & { resultBlob: Blob } =>
-      item.status === 'done' && item.resultBlob !== null,
-  );
-
-  if (readyItems.length === 0) {
-    return;
-  }
-
-  const zip = new JSZip();
-  const outputNames = buildUniqueDownloadNames(readyItems.map((item) => item.name));
-
-  for (let i = 0; i < readyItems.length; i += 1) {
-    const item = readyItems[i];
-    const filename = outputNames[i];
-    const compositedBlob = await composeResultBlob(item.resultBlob, item.background);
-    zip.file(filename, compositedBlob);
-  }
-
-  const zipBlob: Blob = await zip.generateAsync({
-    type: 'blob',
-    compression: 'DEFLATE',
-    compressionOptions: { level: 6 },
-  });
-
-  triggerBlobDownload(zipBlob, buildZipFilename());
 }

@@ -1,7 +1,21 @@
-export const ACCEPTED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
-export const ACCEPTED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'] as const;
-export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024;
-export const MAX_BATCH_SIZE = 10;
+export const ACCEPTED_MIME_TYPES = [
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+  'image/avif',
+  'image/bmp',
+  'image/gif',
+] as const;
+
+export const ACCEPTED_EXTENSIONS = [
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+  '.avif',
+  '.bmp',
+  '.gif',
+] as const;
 
 export type ValidationResult =
   | { valid: true }
@@ -30,39 +44,46 @@ export function formatFileSize(bytes: number): string {
   if (bytes < 1024 * 1024) {
     return `${(bytes / 1024).toFixed(1)} KB`;
   }
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
 function isSupportedImageType(file: File): boolean {
   const normalizedMime = file.type.trim().toLowerCase();
   if (normalizedMime !== '') {
+    if (normalizedMime.startsWith('image/')) {
+      return true;
+    }
     return (ACCEPTED_MIME_TYPES as readonly string[]).includes(normalizedMime);
   }
   const ext = getFileExtension(file.name);
+  if (ext === '') {
+    return true;
+  }
   return (ACCEPTED_EXTENSIONS as readonly string[]).includes(ext);
 }
 
+/**
+ * Validates an incoming image without imposing any file size or dimension limits.
+ * Only zero-byte empty files and obvious non-image files are flagged upfront;
+ * any browser-decodable image (including JPG, PNG, WebP, AVIF, BMP, GIF) is accepted.
+ */
 export function validateSingleFile(file: File): ValidationResult {
   const displayName = file.name || 'Unnamed file';
 
   if (file.size <= 0) {
     return {
       valid: false,
-      reason: `"${displayName}" is empty (0 B) and cannot be processed.`,
+      reason: `"${displayName}" is empty (0 B) and cannot be decoded.`,
     };
   }
 
   if (!isSupportedImageType(file)) {
     return {
       valid: false,
-      reason: `"${displayName}" is not a supported format. Please use JPG, PNG, or WebP.`,
-    };
-  }
-
-  if (file.size > MAX_FILE_SIZE_BYTES) {
-    return {
-      valid: false,
-      reason: `"${displayName}" is ${formatFileSize(file.size)}, which exceeds the 15 MB per-file limit.`,
+      reason: `"${displayName}" (${file.type}) is not an image file. Supported formats include JPG, PNG, WebP, AVIF, BMP, and GIF.`,
     };
   }
 
@@ -75,12 +96,10 @@ export function validateBackgroundImageFile(file: File): ValidationResult {
 
 export function validateBatchFiles(
   incoming: readonly File[],
-  existingCount: number,
+  _existingCount: number = 0,
 ): BatchValidationResult {
   const accepted: File[] = [];
   const errors: string[] = [];
-  const safeExistingCount = Math.max(0, existingCount);
-  let overflowCount = 0;
 
   for (const file of incoming) {
     const check = validateSingleFile(file);
@@ -88,20 +107,7 @@ export function validateBatchFiles(
       errors.push(check.reason);
       continue;
     }
-
-    if (safeExistingCount + accepted.length >= MAX_BATCH_SIZE) {
-      overflowCount += 1;
-      continue;
-    }
-
     accepted.push(file);
-  }
-
-  if (overflowCount > 0) {
-    const noun = overflowCount === 1 ? 'image was' : 'images were';
-    errors.push(
-      `Batch limit is ${MAX_BATCH_SIZE} images. ${overflowCount} extra ${noun} skipped.`,
-    );
   }
 
   return { accepted, errors };
