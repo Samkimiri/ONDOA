@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_BATCH_SIZE,
-  MAX_FILE_SIZE_BYTES,
   formatFileSize,
   validateBackgroundImageFile,
   validateBatchFiles,
@@ -15,16 +13,17 @@ function makeMockFile(name: string, size: number, type: string): File {
 }
 
 describe('formatFileSize', () => {
-  it('formats bytes, kilobytes, and megabytes cleanly', () => {
+  it('formats bytes, kilobytes, megabytes, and gigabytes cleanly', () => {
     expect(formatFileSize(0)).toBe('0 B');
     expect(formatFileSize(512)).toBe('512 B');
     expect(formatFileSize(1536)).toBe('1.5 KB');
     expect(formatFileSize(2.5 * 1024 * 1024)).toBe('2.5 MB');
+    expect(formatFileSize(1.5 * 1024 * 1024 * 1024)).toBe('1.50 GB');
   });
 });
 
-describe('validateSingleFile', () => {
-  it('accepts valid JPG, PNG, and WebP files within the size limit', () => {
+describe('validateSingleFile (unlimited)', () => {
+  it('accepts JPG, PNG, WebP, AVIF, BMP, and GIF files', () => {
     expect(validateSingleFile(makeMockFile('photo.jpg', 1024, 'image/jpeg'))).toEqual({
       valid: true,
     });
@@ -34,91 +33,75 @@ describe('validateSingleFile', () => {
     expect(validateSingleFile(makeMockFile('product.webp', 4096, 'image/webp'))).toEqual({
       valid: true,
     });
-  });
-
-  it('falls back to file extension when MIME type is empty', () => {
-    expect(validateSingleFile(makeMockFile('camera.jpeg', 1024, ''))).toEqual({
+    expect(validateSingleFile(makeMockFile('modern.avif', 4096, 'image/avif'))).toEqual({
       valid: true,
     });
-    expect(validateSingleFile(makeMockFile('GRAPHIC.WEBP', 1024, ''))).toEqual({
+    expect(validateSingleFile(makeMockFile('raw.bmp', 4096, 'image/bmp'))).toEqual({
+      valid: true,
+    });
+    expect(validateSingleFile(makeMockFile('clip.gif', 4096, 'image/gif'))).toEqual({
       valid: true,
     });
   });
 
-  it('rejects unsupported formats with a clear message', () => {
-    const gifResult = validateSingleFile(makeMockFile('anim.gif', 1024, 'image/gif'));
-    expect(gifResult.valid).toBe(false);
-    if (!gifResult.valid) {
-      expect(gifResult.reason).toContain('JPG, PNG, or WebP');
-    }
-
-    const svgResult = validateSingleFile(makeMockFile('vector.svg', 1024, 'image/svg+xml'));
-    expect(svgResult.valid).toBe(false);
-
-    const unknownResult = validateSingleFile(makeMockFile('document.pdf', 1024, ''));
-    expect(unknownResult.valid).toBe(false);
+  it('accepts files of any size including 100 MB+ and 500 MB+', () => {
+    expect(
+      validateSingleFile(makeMockFile('huge.bmp', 120 * 1024 * 1024, 'image/bmp')),
+    ).toEqual({ valid: true });
+    expect(
+      validateSingleFile(makeMockFile('massive.png', 500 * 1024 * 1024, 'image/png')),
+    ).toEqual({ valid: true });
   });
 
-  it('rejects 0-byte files', () => {
+  it('falls back to extension when MIME type is empty', () => {
+    expect(validateSingleFile(makeMockFile('camera.avif', 1024, ''))).toEqual({
+      valid: true,
+    });
+    expect(validateSingleFile(makeMockFile('scan.bmp', 1024, ''))).toEqual({
+      valid: true,
+    });
+  });
+
+  it('rejects 0-byte empty files and obvious non-image files', () => {
     const emptyResult = validateSingleFile(makeMockFile('empty.png', 0, 'image/png'));
     expect(emptyResult.valid).toBe(false);
-    if (!emptyResult.valid) {
-      expect(emptyResult.reason).toContain('empty');
-    }
-  });
 
-  it('accepts exactly 15 MB and rejects 15 MB + 1 byte', () => {
-    expect(
-      validateSingleFile(makeMockFile('exact.jpg', MAX_FILE_SIZE_BYTES, 'image/jpeg')),
-    ).toEqual({ valid: true });
-
-    const oversized = validateSingleFile(
-      makeMockFile('huge.png', MAX_FILE_SIZE_BYTES + 1, 'image/png'),
-    );
-    expect(oversized.valid).toBe(false);
-    if (!oversized.valid) {
-      expect(oversized.reason).toContain('15 MB');
-    }
+    const textResult = validateSingleFile(makeMockFile('notes.txt', 100, 'text/plain'));
+    expect(textResult.valid).toBe(false);
   });
 });
 
 describe('validateBackgroundImageFile', () => {
-  it('applies the same image validation rules for custom background images', () => {
+  it('accepts valid image files of any size for custom backgrounds', () => {
     expect(
-      validateBackgroundImageFile(makeMockFile('backdrop.jpg', 5000, 'image/jpeg')),
+      validateBackgroundImageFile(
+        makeMockFile('backdrop.avif', 25 * 1024 * 1024, 'image/avif'),
+      ),
     ).toEqual({ valid: true });
-
-    const invalid = validateBackgroundImageFile(makeMockFile('notes.txt', 100, 'text/plain'));
-    expect(invalid.valid).toBe(false);
   });
 });
 
-describe('validateBatchFiles', () => {
-  it('enforces the 10-image batch limit alongside existing items and per-file errors', () => {
-    const incoming = [
-      makeMockFile('one.jpg', 1024, 'image/jpeg'),
-      makeMockFile('bad.gif', 1024, 'image/gif'),
-      makeMockFile('two.png', 1024, 'image/png'),
-      makeMockFile('three.webp', 1024, 'image/webp'),
-      makeMockFile('four.jpg', 1024, 'image/jpeg'),
-    ];
+describe('validateBatchFiles (unlimited batch)', () => {
+  it('accepts batches of 200+ images without artificial count limits', () => {
+    const incoming = Array.from({ length: 220 }, (_, i) =>
+      makeMockFile(`img-${i + 1}.png`, 2048, 'image/png'),
+    );
 
-    const result = validateBatchFiles(incoming, MAX_BATCH_SIZE - 2);
-    expect(result.accepted.map((file) => file.name)).toEqual(['one.jpg', 'two.png']);
-    expect(result.errors).toHaveLength(2);
-    expect(result.errors[0]).toContain('bad.gif');
-    expect(result.errors[1]).toContain('2 extra images were skipped');
+    const result = validateBatchFiles(incoming, 50);
+    expect(result.accepted).toHaveLength(220);
+    expect(result.errors).toEqual([]);
   });
 
-  it('uses singular wording when exactly 1 valid file overflows the batch limit', () => {
+  it('filters out empty/non-image entries while keeping valid images', () => {
     const incoming = [
-      makeMockFile('a.png', 512, 'image/png'),
-      makeMockFile('b.png', 512, 'image/png'),
+      makeMockFile('ok.jpg', 1024, 'image/jpeg'),
+      makeMockFile('empty.png', 0, 'image/png'),
+      makeMockFile('readme.txt', 500, 'text/plain'),
+      makeMockFile('good.gif', 1024, 'image/gif'),
     ];
-    const result = validateBatchFiles(incoming, MAX_BATCH_SIZE - 1);
-    expect(result.accepted).toHaveLength(1);
-    expect(result.errors).toEqual([
-      `Batch limit is ${MAX_BATCH_SIZE} images. 1 extra image was skipped.`,
-    ]);
+
+    const result = validateBatchFiles(incoming, 0);
+    expect(result.accepted.map((f) => f.name)).toEqual(['ok.jpg', 'good.gif']);
+    expect(result.errors).toHaveLength(2);
   });
 });
