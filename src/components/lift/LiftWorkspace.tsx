@@ -11,12 +11,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import type { BatchStats, ImageItem } from '../../types/image';
+import type { BackgroundOption, BatchStats, ImageItem } from '../../types/image';
 import { composeResultBlob, triggerBlobDownload } from '../../utils/canvasCompose';
 import { buildDownloadFilename } from '../../utils/downloadNaming';
+import { validateBackgroundImageFile } from '../../utils/validation';
 import { BatchToolbar } from '../BatchToolbar';
 import {
   AlertCircleIcon,
+  CheckerIcon,
   DownloadIcon,
   ImageIcon,
   RefreshIcon,
@@ -29,6 +31,7 @@ import { MotionButton } from '../MotionButton';
 import { LiftScene } from './LiftScene';
 import { StageTrack } from './StageTrack';
 import {
+  LIFT_STAGE_PRESET_COLORS,
   computeCompletedStages,
   deriveAutoStage,
   getStageMeta,
@@ -47,6 +50,7 @@ interface LiftWorkspaceProps {
   cancelQueue: () => void;
   removeItem: (id: string) => void;
   retryItem: (id: string) => void;
+  updateBackground: (id: string, background: BackgroundOption) => void;
   resolveResultBlob: (item: ImageItem) => Promise<Blob | null>;
   clearAll: () => void;
   dismissErrors: () => void;
@@ -114,6 +118,17 @@ function getFilmstripDotClass(item: ImageItem): string {
   }
 }
 
+function describeBackground(background: BackgroundOption): string {
+  switch (background.type) {
+    case 'transparent':
+      return 'Transparent PNG';
+    case 'color':
+      return `Solid colour (${background.color.toUpperCase()})`;
+    case 'image':
+      return `Custom image (${background.fileName})`;
+  }
+}
+
 export function LiftWorkspace({
   items,
   validationErrors,
@@ -126,6 +141,7 @@ export function LiftWorkspace({
   cancelQueue,
   removeItem,
   retryItem,
+  updateBackground,
   resolveResultBlob,
   clearAll,
   dismissErrors,
@@ -137,7 +153,10 @@ export function LiftWorkspace({
   onSwitchToClassic,
 }: LiftWorkspaceProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const bgFileInputRef = useRef<HTMLInputElement | null>(null);
   const dragCounterRef = useRef(0);
+  const exportAnimResolverRef = useRef<(() => void) | null>(null);
+
   const [isDragging, setIsDragging] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [manualStage, setManualStage] = useState<{
@@ -147,9 +166,29 @@ export function LiftWorkspace({
   } | null>(null);
   const [peelDoneForId, setPeelDoneForId] = useState<string | null>(null);
   const [peelRunKey, setPeelRunKey] = useState(0);
-  const [stepNotice, setStepNotice] = useState<string | null>(null);
+
+  const [orbitState, setOrbitState] = useState<{
+    itemId: string;
+    yaw: number;
+    pitch: number;
+  } | null>(null);
+  const [visitedState, setVisitedState] = useState<{
+    itemId: string;
+    stages: LiftStage[];
+  } | null>(null);
+  const [stageSwingKey, setStageSwingKey] = useState(0);
+  const [exportState, setExportState] = useState<{
+    itemId: string;
+    runKey: number;
+    exported: boolean;
+  } | null>(null);
+
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadErrorState, setDownloadErrorState] = useState<{
+    itemId: string;
+    message: string;
+  } | null>(null);
+  const [bgErrorState, setBgErrorState] = useState<{
     itemId: string;
     message: string;
   } | null>(null);
@@ -169,10 +208,16 @@ export function LiftWorkspace({
 
   const activeItemId = activeItem?.id ?? null;
   const activeStatus = activeItem?.status ?? null;
+  const activeBackground: BackgroundOption = activeItem?.background ?? {
+    type: 'transparent',
+  };
+
   const downloadError =
     downloadErrorState && downloadErrorState.itemId === activeItemId
       ? downloadErrorState.message
       : null;
+  const bgError =
+    bgErrorState && bgErrorState.itemId === activeItemId ? bgErrorState.message : null;
 
   const autoStage = deriveAutoStage(activeItem);
   const activeStage: LiftStage =
@@ -182,18 +227,50 @@ export function LiftWorkspace({
       ? manualStage.stage
       : autoStage;
 
+  const orbitYawDeg =
+    orbitState && orbitState.itemId === activeItemId ? orbitState.yaw : 24;
+  const orbitPitchDeg =
+    orbitState && orbitState.itemId === activeItemId ? orbitState.pitch : -4;
+  const exportRunKey =
+    exportState && exportState.itemId === activeItemId ? exportState.runKey : 0;
+  const hasExported =
+    exportState !== null &&
+    exportState.itemId === activeItemId &&
+    exportState.exported;
+
+  const visitedSet = useMemo(() => {
+    const list =
+      visitedState && visitedState.itemId === activeItemId ? visitedState.stages : [];
+    return new Set<LiftStage>(list);
+  }, [visitedState, activeItemId]);
+
   const peelComplete =
     activeItem !== null &&
     activeItem.status === 'done' &&
-    (peelDoneForId === activeItem.id || skipAnimation || reducedMotion);
+    (peelDoneForId === activeItem.id ||
+      skipAnimation ||
+      reducedMotion ||
+      activeStage === 'orbit' ||
+      activeStage === 'stage' ||
+      activeStage === 'export');
 
   const completedStages = useMemo(
-    () => computeCompletedStages(activeItem, peelComplete),
-    [activeItem, peelComplete],
+    () => computeCompletedStages(activeItem, peelComplete, visitedSet, hasExported),
+    [activeItem, peelComplete, visitedSet, hasExported],
   );
 
   const disableMotion = skipAnimation || reducedMotion;
   const stageMeta = getStageMeta(activeStage);
+
+  const markVisitedStage = useCallback((itemId: string, stage: LiftStage) => {
+    setVisitedState((prev) => {
+      const existing = prev && prev.itemId === itemId ? prev.stages : [];
+      if (existing.includes(stage)) {
+        return prev;
+      }
+      return { itemId, stages: [...existing, stage] };
+    });
+  }, []);
 
   const openFilePicker = useCallback(() => {
     fileInputRef.current?.click();
@@ -205,7 +282,6 @@ export function LiftWorkspace({
         return;
       }
       setSelectedId(null);
-      setStepNotice(null);
       addFiles(files);
     },
     [addFiles],
@@ -259,14 +335,22 @@ export function LiftWorkspace({
       if (!activeItemId || !activeStatus) {
         return;
       }
-      setStepNotice(null);
       setManualStage({ itemId: activeItemId, status: activeStatus, stage });
+      markVisitedStage(activeItemId, stage);
       if (stage === 'peel') {
         setPeelDoneForId(null);
         setPeelRunKey((prev) => prev + 1);
+      } else if (stage === 'stage') {
+        setStageSwingKey((prev) => prev + 1);
+      } else if (stage === 'export') {
+        setExportState((prev) => ({
+          itemId: activeItemId,
+          runKey: 0,
+          exported: prev?.itemId === activeItemId ? prev.exported : false,
+        }));
       }
     },
-    [activeItemId, activeStatus],
+    [activeItemId, activeStatus, markVisitedStage],
   );
 
   const handleReplayPeel = useCallback(() => {
@@ -278,34 +362,128 @@ export function LiftWorkspace({
     setPeelRunKey((prev) => prev + 1);
   }, [activeItem]);
 
-  const handleDownloadActive = useCallback(async () => {
+  const handleOrbitChange = useCallback(
+    (yawDeg: number, pitchDeg: number) => {
+      if (!activeItemId) {
+        return;
+      }
+      setOrbitState({
+        itemId: activeItemId,
+        yaw: Math.max(-55, Math.min(55, yawDeg)),
+        pitch: Math.max(-18, Math.min(18, pitchDeg)),
+      });
+    },
+    [activeItemId],
+  );
+
+  const handleStageBackgroundChange = useCallback(
+    (nextBg: BackgroundOption) => {
+      if (!activeItemId) {
+        return;
+      }
+      setBgErrorState(null);
+      updateBackground(activeItemId, nextBg);
+      setStageSwingKey((prev) => prev + 1);
+    },
+    [activeItemId, updateBackground],
+  );
+
+  const handleStageImagePick = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || !activeItemId) {
+      return;
+    }
+    const validation = validateBackgroundImageFile(file);
+    if (!validation.valid) {
+      setBgErrorState({ itemId: activeItemId, message: validation.reason });
+      return;
+    }
+    const imageUrl = URL.createObjectURL(file);
+    handleStageBackgroundChange({
+      type: 'image',
+      imageUrl,
+      fileName: file.name,
+    });
+  };
+
+  const handleExportAnimComplete = useCallback(() => {
+    const resolver = exportAnimResolverRef.current;
+    exportAnimResolverRef.current = null;
+    resolver?.();
+  }, []);
+
+  const handleTriggerExport = useCallback(async () => {
     if (!activeItem || activeItem.status !== 'done' || isDownloading) {
       return;
     }
+    const targetId = activeItem.id;
     setIsDownloading(true);
     setDownloadErrorState(null);
+    setManualStage({ itemId: targetId, status: activeItem.status, stage: 'export' });
+    markVisitedStage(targetId, 'export');
+
+    setExportState((prev) => ({
+      itemId: targetId,
+      runKey: (prev && prev.itemId === targetId ? prev.runKey : 0) + 1,
+      exported: prev && prev.itemId === targetId ? prev.exported : false,
+    }));
+
+    const animPromise = disableMotion
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          let settled = false;
+          const finish = () => {
+            if (settled) {
+              return;
+            }
+            settled = true;
+            window.clearTimeout(timer);
+            resolve();
+          };
+          const timer = window.setTimeout(finish, 1500);
+          exportAnimResolverRef.current = finish;
+        });
+
     try {
-      const rawBlob = await resolveResultBlob(activeItem);
+      const [rawBlob] = await Promise.all([resolveResultBlob(activeItem), animPromise]);
       if (!rawBlob) {
         throw new Error('Processed image data is unavailable.');
       }
       const outputBlob = await composeResultBlob(rawBlob, activeItem.background);
       triggerBlobDownload(outputBlob, buildDownloadFilename(activeItem.name));
+      setExportState((prev) => ({
+        itemId: targetId,
+        runKey: prev && prev.itemId === targetId ? prev.runKey : 1,
+        exported: true,
+      }));
     } catch (error) {
       setDownloadErrorState({
-        itemId: activeItem.id,
+        itemId: targetId,
         message:
           error instanceof Error ? error.message : 'Failed to prepare PNG download.',
       });
     } finally {
+      exportAnimResolverRef.current = null;
       setIsDownloading(false);
     }
-  }, [activeItem, isDownloading, resolveResultBlob]);
+  }, [
+    activeItem,
+    disableMotion,
+    isDownloading,
+    markVisitedStage,
+    resolveResultBlob,
+  ]);
 
   // Keyboard shortcuts for The Lift
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (isEditableElement(event.target) || event.metaKey || event.ctrlKey || event.altKey) {
+      if (
+        isEditableElement(event.target) ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey
+      ) {
         return;
       }
       const key = event.key.toLowerCase();
@@ -318,13 +496,36 @@ export function LiftWorkspace({
       } else if (key === '3' && completedStages.has('peel')) {
         event.preventDefault();
         handleSelectStage('peel');
+      } else if (key === '4' && activeItem?.status === 'done' && peelComplete) {
+        event.preventDefault();
+        handleSelectStage('orbit');
+      } else if (key === '5' && activeItem?.status === 'done' && peelComplete) {
+        event.preventDefault();
+        handleSelectStage('stage');
+      } else if (key === '6' && activeItem?.status === 'done' && peelComplete) {
+        event.preventDefault();
+        handleSelectStage('export');
+      } else if (
+        activeStage === 'orbit' &&
+        (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+      ) {
+        event.preventDefault();
+        const step = event.key === 'ArrowRight' ? 6 : -6;
+        handleOrbitChange(orbitYawDeg + step, orbitPitchDeg);
+      } else if (activeStage === 'orbit' && key === '0') {
+        event.preventDefault();
+        handleOrbitChange(0, 0);
       } else if (key === 'r' && activeItem) {
         if (activeItem.status === 'error' || activeItem.status === 'cancelled') {
           event.preventDefault();
           retryItem(activeItem.id);
         } else if (activeItem.status === 'done') {
           event.preventDefault();
-          handleReplayPeel();
+          if (activeStage === 'export') {
+            void handleTriggerExport();
+          } else {
+            handleReplayPeel();
+          }
         }
       }
     };
@@ -333,10 +534,16 @@ export function LiftWorkspace({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     activeItem,
+    activeStage,
     completedStages,
+    handleOrbitChange,
     handleReplayPeel,
     handleSelectStage,
+    handleTriggerExport,
     onToggleSkipAnimation,
+    orbitPitchDeg,
+    orbitYawDeg,
+    peelComplete,
     retryItem,
   ]);
 
@@ -349,6 +556,9 @@ export function LiftWorkspace({
   const handleWebGLLost = useCallback(() => {
     onFallbackToClassic('WebGL graphics context was interrupted. Switched to Classic view.');
   }, [onFallbackToClassic]);
+
+  const activeStageColor =
+    activeBackground.type === 'color' ? activeBackground.color : '#0f766e';
 
   return (
     <motion.main
@@ -365,6 +575,15 @@ export function LiftWorkspace({
         onChange={handleInputChange}
         className="sr-only"
         aria-label="Choose image files for The Lift"
+      />
+
+      <input
+        ref={bgFileInputRef}
+        type="file"
+        accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+        onChange={handleStageImagePick}
+        className="sr-only"
+        aria-label="Choose custom background image for Stage panel"
       />
 
       {/* Studio Top Bar */}
@@ -416,46 +635,28 @@ export function LiftWorkspace({
           </MotionButton>
 
           {activeItem?.status === 'done' && (
-            <>
-              <MotionButton
-                studio
-                variant="ghost"
-                size="sm"
-                onClick={handleReplayPeel}
-                disabled={disableMotion}
-                title={
-                  disableMotion
-                    ? 'Disable Skip animation to replay Peel'
-                    : 'Replay Peel animation (Shortcut: R)'
-                }
-              >
-                <RefreshIcon className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Replay peel</span>
-              </MotionButton>
-
-              <MotionButton
-                studio
-                variant="primary"
-                size="sm"
-                disabled={isDownloading}
-                onClick={handleDownloadActive}
-                data-testid="lift-download-png"
-              >
-                <DownloadIcon className="h-3.5 w-3.5" />
-                <span>
-                  {isDownloading
-                    ? 'Preparing PNG...'
-                    : activeItem.width && activeItem.height
-                      ? `Download PNG (${activeItem.width}×${activeItem.height})`
-                      : 'Download PNG'}
-                </span>
-              </MotionButton>
-            </>
+            <MotionButton
+              studio
+              variant="primary"
+              size="sm"
+              disabled={isDownloading}
+              onClick={() => void handleTriggerExport()}
+              data-testid="lift-download-png"
+            >
+              <DownloadIcon className="h-3.5 w-3.5" />
+              <span>
+                {isDownloading
+                  ? 'Exporting PNG...'
+                  : activeItem.width && activeItem.height
+                    ? `Download PNG (${activeItem.width}×${activeItem.height})`
+                    : 'Download PNG'}
+              </span>
+            </MotionButton>
           )}
         </div>
       </div>
 
-      {/* Validation & Step Notices */}
+      {/* Validation & Export Error Notices */}
       {validationErrors.length > 0 && (
         <div
           role="alert"
@@ -498,23 +699,6 @@ export function LiftWorkspace({
         </div>
       )}
 
-      {stepNotice && (
-        <div
-          role="status"
-          className="flex items-center justify-between gap-3 rounded-2xl border border-teal-800/70 bg-teal-950/40 px-4 py-2.5 text-xs text-teal-200"
-        >
-          <span>{stepNotice}</span>
-          <button
-            type="button"
-            onClick={() => setStepNotice(null)}
-            aria-label="Dismiss stage notice"
-            className="cursor-pointer rounded-lg p-1 text-teal-300 hover:bg-teal-900/50"
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
       {/* 3D Studio Viewport */}
       <section
         aria-label="The Lift 3D viewport"
@@ -522,7 +706,7 @@ export function LiftWorkspace({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className={`lift-grid-backdrop relative h-[330px] w-full overflow-hidden rounded-3xl border transition-colors sm:h-[390px] ${
+        className={`lift-grid-backdrop relative h-[320px] w-full overflow-hidden rounded-3xl border transition-colors sm:h-[380px] ${
           isDragging
             ? 'border-teal-400 shadow-[0_0_28px_rgba(45,212,191,0.22)]'
             : 'border-zinc-800/90'
@@ -532,11 +716,18 @@ export function LiftWorkspace({
           <LiftScene
             activeItem={activeItem}
             stage={activeStage}
+            background={activeBackground}
             peelRunKey={peelRunKey}
+            orbitYawDeg={orbitYawDeg}
+            orbitPitchDeg={orbitPitchDeg}
+            stageSwingKey={stageSwingKey}
+            exportRunKey={exportRunKey}
             disableMotion={disableMotion}
             lowPower={lowPower}
             resolveResultBlob={resolveResultBlob}
             onPeelComplete={handlePeelComplete}
+            onOrbitChange={handleOrbitChange}
+            onExportAnimComplete={handleExportAnimComplete}
             onWebGLLost={handleWebGLLost}
           />
         </LiftSceneErrorBoundary>
@@ -577,7 +768,7 @@ export function LiftWorkspace({
           </div>
         )}
 
-        {/* Drag-over visual cue when an image is already loaded */}
+        {/* Drag-over visual cue */}
         {activeItem && isDragging && (
           <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#09090b]/75 backdrop-blur-xs">
             <div className="rounded-2xl border border-teal-400 bg-zinc-950/95 px-6 py-4 text-center">
@@ -628,7 +819,7 @@ export function LiftWorkspace({
             </div>
           )}
 
-        {/* Clear Error / Cancelled Overlay (Scan stops immediately) */}
+        {/* Clear Error / Cancelled Overlay */}
         {activeItem &&
           (activeItem.status === 'error' || activeItem.status === 'cancelled') && (
             <div className="absolute inset-0 flex items-center justify-center bg-[#09090b]/80 px-4 backdrop-blur-xs">
@@ -668,17 +859,323 @@ export function LiftWorkspace({
             </div>
           )}
 
-        {/* Stage info pill when viewing completed item */}
+        {/* Contextual Hint Pill */}
         {activeItem?.status === 'done' && (
           <div className="pointer-events-none absolute top-3 left-3 hidden sm:block">
             <div className="rounded-full border border-zinc-800/90 bg-[#111114]/85 px-3 py-1 text-[11px] text-zinc-300 backdrop-blur-sm">
-              {activeStage === 'drop'
-                ? 'Move pointer to tilt slab · Click Peel cube to lift cutout'
-                : 'Cutout lifted · Click Drop cube to inspect original slab'}
+              {activeStage === 'drop' && 'Move pointer to tilt slab'}
+              {activeStage === 'peel' && 'Subject lifted free from original tiles'}
+              {activeStage === 'orbit' && 'Drag canvas or use slider to inspect layer depth'}
+              {activeStage === 'stage' && 'Choose a 3D backdrop panel behind the subject'}
+              {activeStage === 'export' && 'Layers aligned for full-resolution PNG export'}
             </div>
           </div>
         )}
       </section>
+
+      {/* Contextual Stage Controls (Orbit, Stage, Export, Peel) */}
+      {activeItem?.status === 'done' && (
+        <section
+          aria-label={`${stageMeta.label} stage controls`}
+          className="rounded-2xl border border-zinc-800/90 bg-[#111114]/95 px-4 py-3"
+        >
+          {activeStage === 'drop' && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-zinc-400">
+                Inspecting original floating photo slab.
+              </p>
+              <MotionButton
+                studio
+                variant="primary"
+                size="sm"
+                onClick={() => handleSelectStage('peel')}
+              >
+                <span>Back to Peel</span>
+              </MotionButton>
+            </div>
+          )}
+
+          {activeStage === 'peel' && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs text-zinc-300">
+                Cutout separated cleanly from the background.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <MotionButton
+                  studio
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleReplayPeel}
+                  disabled={disableMotion}
+                >
+                  <RefreshIcon className="h-3.5 w-3.5" />
+                  <span>Replay peel</span>
+                </MotionButton>
+                <MotionButton
+                  studio
+                  variant="primary"
+                  size="sm"
+                  onClick={() => handleSelectStage('orbit')}
+                  data-testid="lift-next-orbit"
+                >
+                  <span>Next: Orbit depth</span>
+                </MotionButton>
+              </div>
+            </div>
+          )}
+
+          {activeStage === 'orbit' && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex min-w-[210px] flex-1 items-center gap-3">
+                <label
+                  htmlFor="lift-orbit-slider"
+                  className="shrink-0 text-xs font-medium text-zinc-300"
+                >
+                  Orbit angle
+                </label>
+                <input
+                  id="lift-orbit-slider"
+                  data-testid="lift-orbit-slider"
+                  type="range"
+                  min={-55}
+                  max={55}
+                  step={1}
+                  value={orbitYawDeg}
+                  onChange={(event) =>
+                    handleOrbitChange(Number(event.target.value), orbitPitchDeg)
+                  }
+                  className="h-1.5 w-full max-w-xs cursor-pointer accent-teal-400"
+                />
+                <span className="w-11 shrink-0 text-right font-mono text-xs tabular-nums text-teal-300">
+                  {orbitYawDeg > 0 ? `+${orbitYawDeg}°` : `${orbitYawDeg}°`}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <MotionButton
+                  studio
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleOrbitChange(0, 0)}
+                >
+                  <span>Reset</span>
+                </MotionButton>
+                <MotionButton
+                  studio
+                  variant="primary"
+                  size="sm"
+                  onClick={() => handleSelectStage('stage')}
+                  data-testid="lift-next-stage"
+                >
+                  <span>Next: Stage backdrops</span>
+                </MotionButton>
+              </div>
+            </div>
+          )}
+
+          {activeStage === 'stage' && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div
+                  role="group"
+                  aria-label="3D Stage backdrop options"
+                  className="flex flex-wrap items-center gap-1.5"
+                >
+                  <button
+                    type="button"
+                    data-testid="stage-bg-transparent"
+                    onClick={() => handleStageBackgroundChange({ type: 'transparent' })}
+                    aria-pressed={activeBackground.type === 'transparent'}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      activeBackground.type === 'transparent'
+                        ? 'border-teal-400 bg-teal-950/70 text-teal-200'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    <CheckerIcon className="h-3.5 w-3.5" />
+                    <span>Transparent</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="stage-bg-color"
+                    onClick={() =>
+                      handleStageBackgroundChange({
+                        type: 'color',
+                        color: activeStageColor,
+                      })
+                    }
+                    aria-pressed={activeBackground.type === 'color'}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      activeBackground.type === 'color'
+                        ? 'border-teal-400 bg-teal-950/70 text-teal-200'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{ backgroundColor: activeStageColor }}
+                      className="h-3.5 w-3.5 rounded-full border border-zinc-600"
+                    />
+                    <span>Solid colour</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-testid="stage-bg-image"
+                    onClick={() => bgFileInputRef.current?.click()}
+                    aria-pressed={activeBackground.type === 'image'}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      activeBackground.type === 'image'
+                        ? 'border-teal-400 bg-teal-950/70 text-teal-200'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:border-zinc-700'
+                    }`}
+                  >
+                    <ImageIcon className="h-3.5 w-3.5" />
+                    <span>Custom image</span>
+                  </button>
+                </div>
+
+                <MotionButton
+                  studio
+                  variant="primary"
+                  size="sm"
+                  onClick={() => handleSelectStage('export')}
+                  data-testid="lift-next-export"
+                >
+                  <span>Next: Export PNG</span>
+                </MotionButton>
+              </div>
+
+              {activeBackground.type === 'color' && (
+                <div className="flex flex-wrap items-center gap-2 border-t border-zinc-800/80 pt-2.5">
+                  {LIFT_STAGE_PRESET_COLORS.map((preset) => {
+                    const isSelected =
+                      activeBackground.color.toLowerCase() === preset.value.toLowerCase();
+                    return (
+                      <button
+                        key={preset.value}
+                        type="button"
+                        aria-label={`Set Stage colour to ${preset.label}`}
+                        title={preset.label}
+                        onClick={() =>
+                          handleStageBackgroundChange({
+                            type: 'color',
+                            color: preset.value,
+                          })
+                        }
+                        style={{ backgroundColor: preset.value }}
+                        className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
+                          isSelected
+                            ? 'scale-110 border-teal-400 ring-2 ring-teal-400/40'
+                            : 'border-zinc-700'
+                        }`}
+                      />
+                    );
+                  })}
+
+                  <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900 px-2.5 py-1 text-xs text-zinc-200">
+                    <input
+                      type="color"
+                      value={activeBackground.color}
+                      aria-label="Pick custom Stage colour"
+                      onChange={(event) =>
+                        handleStageBackgroundChange({
+                          type: 'color',
+                          color: event.target.value,
+                        })
+                      }
+                      className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0"
+                    />
+                    <span className="font-mono text-[11px] uppercase">
+                      {activeBackground.color}
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {activeBackground.type === 'image' && (
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs">
+                  <span className="truncate text-zinc-300">
+                    Backdrop: <strong className="font-medium text-white">{activeBackground.fileName}</strong>
+                  </span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => bgFileInputRef.current?.click()}
+                      className="cursor-pointer font-medium text-teal-400 hover:underline"
+                    >
+                      Change
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleStageBackgroundChange({ type: 'transparent' })
+                      }
+                      aria-label="Clear custom Stage backdrop"
+                      className="cursor-pointer rounded p-0.5 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+                    >
+                      <XIcon className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {bgError && (
+                <p role="alert" className="text-xs text-rose-400">
+                  {bgError}
+                </p>
+              )}
+            </div>
+          )}
+
+          {activeStage === 'export' && (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-medium text-zinc-200">
+                  {describeBackground(activeBackground)}
+                  {activeItem.width && activeItem.height
+                    ? ` · ${activeItem.width} × ${activeItem.height} px full resolution`
+                    : ' · Full resolution'}
+                </p>
+                {hasExported && !isDownloading && (
+                  <p className="text-[11px] text-teal-300">
+                    PNG exported with chosen backdrop.
+                  </p>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <MotionButton
+                  studio
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => handleSelectStage('stage')}
+                >
+                  <span>Change Stage</span>
+                </MotionButton>
+                <MotionButton
+                  studio
+                  variant="primary"
+                  size="sm"
+                  disabled={isDownloading}
+                  onClick={() => void handleTriggerExport()}
+                  data-testid="lift-export-trigger"
+                >
+                  <DownloadIcon className="h-3.5 w-3.5" />
+                  <span>
+                    {isDownloading
+                      ? 'Flattening & exporting...'
+                      : hasExported
+                        ? 'Export again'
+                        : 'Export & Download PNG'}
+                  </span>
+                </MotionButton>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Bottom 6-Cube Stage Track */}
       <StageTrack
@@ -686,9 +1183,6 @@ export function LiftWorkspace({
         completedStages={completedStages}
         activeItem={activeItem}
         onSelectStage={handleSelectStage}
-        onUnavailableSelect={(label) =>
-          setStepNotice(`${label} will be unlocked in Step 2. Single PNG and batch ZIP downloads already work above.`)
-        }
       />
 
       {/* Multi-image Filmstrip & Existing BatchToolbar */}

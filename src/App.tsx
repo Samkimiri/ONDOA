@@ -168,6 +168,7 @@ export function App() {
                 cancelQueue={cancelQueue}
                 removeItem={removeItem}
                 retryItem={retryItem}
+                updateBackground={updateBackground}
                 resolveResultBlob={resolveResultBlob}
                 clearAll={clearAll}
                 dismissErrors={dismissErrors}

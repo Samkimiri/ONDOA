@@ -36,23 +36,34 @@ export const LIFT_STAGES: readonly LiftStageMeta[] = [
     id: 'orbit',
     index: 4,
     label: 'Orbit',
-    description: 'Step 2 · Inspect depth',
-    available: false,
+    description: 'Inspect layer depth',
+    available: true,
   },
   {
     id: 'stage',
     index: 5,
     label: 'Stage',
-    description: 'Step 2 · 3D backdrops',
-    available: false,
+    description: '3D backdrop panels',
+    available: true,
   },
   {
     id: 'export',
     index: 6,
     label: 'Export',
-    description: 'Step 2 · Flatten & fly',
-    available: false,
+    description: 'Flatten & download PNG',
+    available: true,
   },
+] as const;
+
+export const LIFT_STAGE_PRESET_COLORS = [
+  { label: 'Pure White', value: '#ffffff' },
+  { label: 'Obsidian', value: '#09090b' },
+  { label: 'Soft Zinc', value: '#e4e4e7' },
+  { label: 'Petrol Teal', value: '#0f766e' },
+  { label: 'Sky Blue', value: '#0284c7' },
+  { label: 'Coral', value: '#f43f5e' },
+  { label: 'Warm Amber', value: '#f59e0b' },
+  { label: 'Emerald', value: '#10b981' },
 ] as const;
 
 export function getStageMeta(stage: LiftStage): LiftStageMeta {
@@ -85,22 +96,38 @@ export function deriveAutoStage(item: ImageItem | null): LiftStage {
 export function computeCompletedStages(
   item: ImageItem | null,
   peelComplete: boolean,
+  visitedStages?: ReadonlySet<LiftStage>,
+  exported?: boolean,
 ): Set<LiftStage> {
   if (!item) {
     return new Set();
   }
-  if (item.status === 'done') {
-    const completed = new Set<LiftStage>(['drop', 'scan']);
-    if (peelComplete) {
-      completed.add('peel');
-    }
-    return completed;
+  if (item.status !== 'done') {
+    return new Set<LiftStage>(['drop']);
   }
-  return new Set<LiftStage>(['drop']);
+
+  const completed = new Set<LiftStage>(['drop', 'scan']);
+  if (peelComplete) {
+    completed.add('peel');
+  }
+  if (
+    visitedStages?.has('orbit') ||
+    visitedStages?.has('stage') ||
+    visitedStages?.has('export')
+  ) {
+    completed.add('orbit');
+  }
+  if (visitedStages?.has('stage') || visitedStages?.has('export')) {
+    completed.add('stage');
+  }
+  if (exported) {
+    completed.add('export');
+  }
+  return completed;
 }
 
 /**
- * Returns whether the user can jump back to a clicked stage cube.
+ * Returns whether the user can jump to a clicked stage cube.
  */
 export function canNavigateToStage(
   target: LiftStage,
@@ -112,12 +139,6 @@ export function canNavigateToStage(
   if (!meta.available) {
     return false;
   }
-  if (target === activeStage) {
-    return true;
-  }
-  if (!completedStages.has(target)) {
-    return false;
-  }
   // Never re-enter a looping scan ring once the item is no longer queued/processing
   if (
     target === 'scan' &&
@@ -127,5 +148,15 @@ export function canNavigateToStage(
   ) {
     return false;
   }
-  return true;
+  if (target === activeStage || completedStages.has(target)) {
+    return true;
+  }
+  if (
+    item?.status === 'done' &&
+    completedStages.has('peel') &&
+    (target === 'orbit' || target === 'stage' || target === 'export')
+  ) {
+    return true;
+  }
+  return false;
 }

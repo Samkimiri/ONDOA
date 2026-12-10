@@ -11,7 +11,6 @@ interface StageTrackProps {
   completedStages: ReadonlySet<LiftStage>;
   activeItem: ImageItem | null;
   onSelectStage: (stage: LiftStage) => void;
-  onUnavailableSelect?: (label: string) => void;
 }
 
 export function StageTrack({
@@ -19,7 +18,6 @@ export function StageTrack({
   completedStages,
   activeItem,
   onSelectStage,
-  onUnavailableSelect,
 }: StageTrackProps) {
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -77,20 +75,14 @@ export function StageTrack({
               aria-disabled={!isClickable}
               onKeyDown={(event) => handleKeyDown(event, idx)}
               onClick={() => {
-                if (!stageMeta.available) {
-                  onUnavailableSelect?.(stageMeta.label);
-                  return;
-                }
                 if (isClickable) {
                   onSelectStage(stageMeta.id);
                 }
               }}
               title={
-                !stageMeta.available
-                  ? `${stageMeta.label}: coming in Step 2`
-                  : isClickable
-                    ? `Stage ${stageMeta.index}: ${stageMeta.label} — ${stageMeta.description}`
-                    : `Stage ${stageMeta.index}: ${stageMeta.label}`
+                isClickable
+                  ? `Stage ${stageMeta.index}: ${stageMeta.label} — ${stageMeta.description}`
+                  : `Stage ${stageMeta.index}: ${stageMeta.label}`
               }
               className={`group relative z-10 flex flex-col items-center gap-1.5 rounded-xl px-1 py-1 text-center transition-transform ${
                 isClickable

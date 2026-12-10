@@ -1,8 +1,9 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import type { ImageItem, ImageStatus } from '../../types/image';
+import type { BackgroundOption, ImageItem, ImageStatus } from '../../types/image';
 import {
+  createCheckerboardPreviewTexture,
   createDownscaledPreviewTexture,
   type DisposablePreviewTexture,
 } from '../../utils/previewTexture';
@@ -11,11 +12,18 @@ import type { LiftStage } from './liftTypes';
 interface LiftSceneProps {
   activeItem: ImageItem | null;
   stage: LiftStage;
+  background: BackgroundOption;
   peelRunKey: number;
+  orbitYawDeg: number;
+  orbitPitchDeg: number;
+  stageSwingKey: number;
+  exportRunKey: number;
   disableMotion: boolean;
   lowPower: boolean;
   resolveResultBlob: (item: ImageItem) => Promise<Blob | null>;
   onPeelComplete: () => void;
+  onOrbitChange: (yawDeg: number, pitchDeg: number) => void;
+  onExportAnimComplete: () => void;
   onWebGLLost: () => void;
 }
 
@@ -58,6 +66,10 @@ function computeSlabSize(aspect: number, compactViewport: boolean): { width: num
 function easeOutCubic(t: number): number {
   const inv = 1 - t;
   return 1 - inv * inv * inv;
+}
+
+function easeInOutCubic(t: number): number {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 function createSliceGeometry(
@@ -478,6 +490,243 @@ function PeelStage({
   );
 }
 
+function OrbitStageExport({
+  resultTexture,
+  checkerboardTexture,
+  backdropTexture,
+  background,
+  width,
+  height,
+  stage,
+  orbitYawDeg,
+  orbitPitchDeg,
+  stageSwingKey,
+  exportRunKey,
+  disableMotion,
+  onExportAnimComplete,
+}: {
+  resultTexture: THREE.CanvasTexture;
+  checkerboardTexture: THREE.CanvasTexture;
+  backdropTexture: THREE.CanvasTexture | null;
+  background: BackgroundOption;
+  width: number;
+  height: number;
+  stage: 'orbit' | 'stage' | 'export';
+  orbitYawDeg: number;
+  orbitPitchDeg: number;
+  stageSwingKey: number;
+  exportRunKey: number;
+  disableMotion: boolean;
+  onExportAnimComplete: () => void;
+}) {
+  const rootRef = useRef<THREE.Group | null>(null);
+  const subjectRef = useRef<THREE.Group | null>(null);
+  const hingeRef = useRef<THREE.Group | null>(null);
+  const rimMatRef = useRef<THREE.MeshBasicMaterial | null>(null);
+  const swingProgressRef = useRef(1);
+  const exportProgressRef = useRef(0);
+  const exportCompletedRef = useRef(false);
+  const invalidate = useThree((state) => state.invalidate);
+
+  useEffect(() => {
+    if (stage === 'stage') {
+      swingProgressRef.current = disableMotion ? 1 : 0;
+    } else {
+      swingProgressRef.current = 1;
+    }
+    invalidate();
+  }, [stage, stageSwingKey, disableMotion, invalidate]);
+
+  useEffect(() => {
+    invalidate();
+  }, [orbitYawDeg, orbitPitchDeg, background, backdropTexture, invalidate]);
+
+  useEffect(() => {
+    if (stage === 'export' && exportRunKey > 0) {
+      exportProgressRef.current = disableMotion ? 1 : 0;
+      exportCompletedRef.current = false;
+      invalidate();
+    } else {
+      exportProgressRef.current = 0;
+      exportCompletedRef.current = false;
+    }
+  }, [stage, exportRunKey, disableMotion, invalidate]);
+
+  useFrame((_, delta) => {
+    const root = rootRef.current;
+    const subject = subjectRef.current;
+    const hinge = hingeRef.current;
+    if (!root || !subject || !hinge) {
+      return;
+    }
+
+    if (stage === 'export' && exportRunKey > 0) {
+      exportProgressRef.current = disableMotion
+        ? 1
+        : Math.min(1, exportProgressRef.current + delta / 1.15);
+      const p = exportProgressRef.current;
+      const flatPhase = easeOutCubic(Math.min(1, p / 0.42));
+
+      subject.position.set(0, 0, THREE.MathUtils.lerp(0.52, 0.008, flatPhase));
+      hinge.position.set(-width / 2, 0, THREE.MathUtils.lerp(-0.28, -0.008, flatPhase));
+      hinge.rotation.y = 0;
+      if (rimMatRef.current) {
+        rimMatRef.current.opacity = Math.max(0, 0.2 * (1 - flatPhase));
+      }
+
+      if (disableMotion) {
+        root.position.set(0, 0.1, 0);
+        root.scale.setScalar(1);
+        root.rotation.set(0, 0, 0);
+      } else {
+        const rotLerp = Math.min(1, delta * 12);
+        root.rotation.x = THREE.MathUtils.lerp(root.rotation.x, 0, rotLerp);
+        root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, 0, rotLerp);
+
+        if (p > 0.42) {
+          const flyT = easeInOutCubic((p - 0.42) / 0.58);
+          root.position.set(flyT * 2.1, 0.1 + flyT * 1.55, flyT * 0.6);
+          root.scale.setScalar(Math.max(0.1, 1 - flyT * 0.88));
+          root.rotation.z = -flyT * 0.24;
+        } else {
+          root.position.set(0, 0.1, 0);
+          root.scale.setScalar(1);
+          root.rotation.z = 0;
+        }
+      }
+
+      if (p >= 1 && !exportCompletedRef.current) {
+        exportCompletedRef.current = true;
+        onExportAnimComplete();
+      }
+
+      if (!disableMotion && p < 1) {
+        invalidate();
+      }
+      return;
+    }
+
+    if (stage === 'export') {
+      root.position.set(0, 0.1, 0);
+      root.scale.setScalar(1);
+      root.rotation.set(0, 0, 0);
+      subject.position.set(0, 0, 0.008);
+      hinge.position.set(-width / 2, 0, -0.008);
+      hinge.rotation.y = 0;
+      if (rimMatRef.current) {
+        rimMatRef.current.opacity = 0;
+      }
+      return;
+    }
+
+    // Orbit & Stage resting layout
+    root.position.set(0, 0.1, 0);
+    root.scale.setScalar(1);
+    root.rotation.z = 0;
+    subject.position.set(0, 0, 0.52);
+    hinge.position.set(-width / 2, 0, -0.28);
+    if (rimMatRef.current) {
+      rimMatRef.current.opacity = 0.2;
+    }
+
+    const targetYaw = THREE.MathUtils.degToRad(orbitYawDeg);
+    const targetPitch = THREE.MathUtils.degToRad(orbitPitchDeg);
+
+    if (disableMotion) {
+      root.rotation.y = targetYaw;
+      root.rotation.x = targetPitch;
+    } else {
+      const lerp = Math.min(1, delta * 10);
+      root.rotation.y += (targetYaw - root.rotation.y) * lerp;
+      root.rotation.x += (targetPitch - root.rotation.x) * lerp;
+    }
+
+    if (stage === 'stage' && !disableMotion && swingProgressRef.current < 1) {
+      swingProgressRef.current = Math.min(1, swingProgressRef.current + delta / 0.55);
+      hinge.rotation.y = -1.32 * (1 - easeOutCubic(swingProgressRef.current));
+    } else {
+      hinge.rotation.y = 0;
+    }
+
+    const rotationSettled =
+      Math.abs(targetYaw - root.rotation.y) <= 0.0008 &&
+      Math.abs(targetPitch - root.rotation.x) <= 0.0008;
+    const swingSettled = stage !== 'stage' || swingProgressRef.current >= 1;
+
+    if (!disableMotion && (!rotationSettled || !swingSettled)) {
+      invalidate();
+    }
+  });
+
+  const panelKey =
+    background.type === 'color'
+      ? `color:${background.color}`
+      : background.type === 'image'
+        ? `image:${background.imageUrl}`
+        : 'transparent';
+
+  return (
+    <group ref={rootRef} position={[0, 0.1, 0]}>
+      {/* Hinged 3D Backdrop Panel (swings in around left edge in Stage) */}
+      <group ref={hingeRef} position={[-width / 2, 0, -0.28]}>
+        <group position={[width / 2, 0, 0]}>
+          <mesh position={[0, 0, -0.022]}>
+            <boxGeometry args={[width + 0.06, height + 0.06, 0.035]} />
+            <meshStandardMaterial color="#141418" roughness={0.5} metalness={0.35} />
+          </mesh>
+          <mesh position={[0, 0, -0.024]}>
+            <boxGeometry args={[width + 0.08, height + 0.08, 0.018]} />
+            <meshBasicMaterial color={TEAL_DEEP} transparent opacity={0.42} />
+          </mesh>
+
+          <mesh key={panelKey} position={[0, 0, 0.002]}>
+            <planeGeometry args={[width, height]} />
+            {background.type === 'color' ? (
+              <meshBasicMaterial color={background.color} toneMapped={false} />
+            ) : background.type === 'image' && backdropTexture ? (
+              <meshBasicMaterial map={backdropTexture} toneMapped={false} />
+            ) : background.type === 'image' ? (
+              <meshBasicMaterial color="#18181b" />
+            ) : (
+              <meshBasicMaterial
+                map={checkerboardTexture}
+                transparent
+                opacity={0.94}
+                toneMapped={false}
+              />
+            )}
+          </mesh>
+        </group>
+      </group>
+
+      {/* Foreground Cutout Subject Layer */}
+      <group ref={subjectRef} position={[0, 0, 0.52]}>
+        <mesh position={[0, 0, 0.01]}>
+          <planeGeometry args={[width, height]} />
+          <meshBasicMaterial
+            map={resultTexture}
+            transparent
+            alphaTest={0.02}
+            side={THREE.DoubleSide}
+            toneMapped={false}
+          />
+        </mesh>
+
+        <mesh position={[0, 0, -0.012]}>
+          <planeGeometry args={[width + 0.04, height + 0.04]} />
+          <meshBasicMaterial
+            ref={rimMatRef}
+            color={TEAL_PRIMARY}
+            wireframe
+            transparent
+            opacity={0.2}
+          />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
 function StudioController({
   onPointerInvalidateReady,
   onWebGLLost,
@@ -509,14 +758,36 @@ function StudioController({
 export function LiftScene({
   activeItem,
   stage,
+  background,
   peelRunKey,
+  orbitYawDeg,
+  orbitPitchDeg,
+  stageSwingKey,
+  exportRunKey,
   disableMotion,
   lowPower,
   resolveResultBlob,
   onPeelComplete,
+  onOrbitChange,
+  onExportAnimComplete,
   onWebGLLost,
 }: LiftSceneProps) {
   const pointerRef = useRef<PointerTarget>({ x: 0, y: 0 });
+  const dragRef = useRef<{
+    active: boolean;
+    pointerId: number | null;
+    lastX: number;
+    lastY: number;
+    yaw: number;
+    pitch: number;
+  }>({
+    active: false,
+    pointerId: null,
+    lastX: 0,
+    lastY: 0,
+    yaw: orbitYawDeg,
+    pitch: orbitPitchDeg,
+  });
   const invalidateRef = useRef<(() => void) | null>(null);
   const [originalTexEntry, setOriginalTexEntry] = useState<{
     itemId: string;
@@ -526,9 +797,21 @@ export function LiftScene({
     itemId: string;
     asset: DisposablePreviewTexture;
   } | null>(null);
+  const [backdropTexEntry, setBackdropTexEntry] = useState<{
+    key: string;
+    asset: DisposablePreviewTexture;
+  } | null>(null);
   const [compactViewport, setCompactViewport] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth < 640 : false,
   );
+
+  const checkerboardAsset = useMemo(() => createCheckerboardPreviewTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      checkerboardAsset.dispose();
+    };
+  }, [checkerboardAsset]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -552,6 +835,14 @@ export function LiftScene({
     resultTexEntry &&
     resultTexEntry.itemId === activeItemId
       ? resultTexEntry.asset
+      : null;
+
+  const aspect = originalTex?.aspect ?? resultTex?.aspect ?? 4 / 3;
+  const backdropUrl = background.type === 'image' ? background.imageUrl : null;
+  const backdropKey = backdropUrl ? `${backdropUrl}:${aspect.toFixed(3)}` : null;
+  const backdropTex =
+    backdropKey && backdropTexEntry && backdropTexEntry.key === backdropKey
+      ? backdropTexEntry.asset
       : null;
 
   // Load & dispose downscaled original texture when active image changes
@@ -612,7 +903,67 @@ export function LiftScene({
     };
   }, [activeItem, activeItemId, activeStatus, previewMaxDim, resolveResultBlob]);
 
+  // Load & dispose cover-cropped custom Stage backdrop texture
+  useEffect(() => {
+    if (!backdropUrl || !backdropKey) {
+      return;
+    }
+
+    let cancelled = false;
+    let loaded: DisposablePreviewTexture | null = null;
+
+    void createDownscaledPreviewTexture(backdropUrl, previewMaxDim, aspect)
+      .then((asset) => {
+        if (cancelled) {
+          asset.dispose();
+          return;
+        }
+        loaded = asset;
+        setBackdropTexEntry({ key: backdropKey, asset });
+        invalidateRef.current?.();
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+      loaded?.dispose();
+    };
+  }, [backdropUrl, backdropKey, previewMaxDim, aspect]);
+
+  const canDragOrbit =
+    activeStatus === 'done' && (stage === 'orbit' || stage === 'stage');
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!canDragOrbit) {
+      return;
+    }
+    if (event.button !== 0 && event.pointerType === 'mouse') {
+      return;
+    }
+    event.currentTarget.setPointerCapture(event.pointerId);
+    dragRef.current = {
+      active: true,
+      pointerId: event.pointerId,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      yaw: orbitYawDeg,
+      pitch: orbitPitchDeg,
+    };
+  };
+
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current.active && canDragOrbit) {
+      const dx = event.clientX - dragRef.current.lastX;
+      const dy = event.clientY - dragRef.current.lastY;
+      dragRef.current.lastX = event.clientX;
+      dragRef.current.lastY = event.clientY;
+      dragRef.current.yaw = Math.max(-55, Math.min(55, dragRef.current.yaw + dx * 0.35));
+      dragRef.current.pitch = Math.max(-18, Math.min(18, dragRef.current.pitch + dy * 0.22));
+      onOrbitChange(Math.round(dragRef.current.yaw), Math.round(dragRef.current.pitch));
+      invalidateRef.current?.();
+      return;
+    }
+
     if (disableMotion) {
       return;
     }
@@ -629,12 +980,24 @@ export function LiftScene({
     invalidateRef.current?.();
   };
 
+  const handlePointerEnd = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current.active) {
+      dragRef.current.active = false;
+      if (
+        dragRef.current.pointerId !== null &&
+        event.currentTarget.hasPointerCapture(dragRef.current.pointerId)
+      ) {
+        event.currentTarget.releasePointerCapture(dragRef.current.pointerId);
+      }
+      dragRef.current.pointerId = null;
+    }
+  };
+
   const handlePointerLeave = () => {
     pointerRef.current = { x: 0, y: 0 };
     invalidateRef.current?.();
   };
 
-  const aspect = originalTex?.aspect ?? resultTex?.aspect ?? 4 / 3;
   const slabSize = computeSlabSize(aspect, compactViewport);
   const isScanning =
     stage === 'scan' && (activeStatus === 'queued' || activeStatus === 'processing');
@@ -643,12 +1006,21 @@ export function LiftScene({
     activeStatus === 'done' &&
     originalTex !== null &&
     resultTex !== null;
+  const showOrbitStageExport =
+    (stage === 'orbit' || stage === 'stage' || stage === 'export') &&
+    activeStatus === 'done' &&
+    resultTex !== null;
 
   return (
     <div
+      onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerEnd}
+      onPointerCancel={handlePointerEnd}
       onPointerLeave={handlePointerLeave}
-      className="h-full w-full"
+      className={`h-full w-full ${
+        canDragOrbit ? 'touch-none cursor-grab active:cursor-grabbing' : ''
+      }`}
     >
       <Canvas
         frameloop="demand"
@@ -681,6 +1053,22 @@ export function LiftScene({
 
         {!activeItem || !originalTex ? (
           <EmptyStudioWireframe pointerRef={pointerRef} disableMotion={disableMotion} />
+        ) : showOrbitStageExport ? (
+          <OrbitStageExport
+            resultTexture={resultTex.texture}
+            checkerboardTexture={checkerboardAsset.texture}
+            backdropTexture={backdropTex?.texture ?? null}
+            background={background}
+            width={slabSize.width}
+            height={slabSize.height}
+            stage={stage}
+            orbitYawDeg={orbitYawDeg}
+            orbitPitchDeg={orbitPitchDeg}
+            stageSwingKey={stageSwingKey}
+            exportRunKey={exportRunKey}
+            disableMotion={disableMotion}
+            onExportAnimComplete={onExportAnimComplete}
+          />
         ) : showPeel ? (
           <PeelStage
             originalTexture={originalTex.texture}
