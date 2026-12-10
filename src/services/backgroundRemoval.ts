@@ -1,76 +1,65 @@
-import { removeBackground, type Config } from '@imgly/background-removal';
-import type { ProcessingProgress } from '../types/image';
+import type { ExecutionMode, ProcessingProgress, QualityMode, RuntimeCapabilities } from '../types/image';
+import {
+  BackgroundRemovalPool,
+  detectRuntimeCapabilities,
+  type PoolProcessResult,
+} from './workerPool';
 
-export interface RemovalResult {
-  blob: Blob;
-  width: number;
-  height: number;
+export type RemovalResult = PoolProcessResult;
+
+let sharedPoolPromise: Promise<BackgroundRemovalPool> | null = null;
+
+function readPoolOverrideFromUrl(): number | undefined {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+  const raw = new URLSearchParams(window.location.search).get('pool');
+  if (!raw) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isFinite(parsed) && parsed >= 1 && parsed <= 8 ? parsed : undefined;
 }
 
-function mapProgress(key: string, current: number, total: number): ProcessingProgress {
-  const percent =
-    total > 0 ? Math.min(100, Math.max(0, Math.round((current / total) * 100))) : null;
-
-  if (key.startsWith('fetch:')) {
-    return {
-      stage: 'downloading',
-      label: 'Downloading AI model (first time only)...',
-      percent,
-    };
+export async function getBackgroundRemovalPool(): Promise<BackgroundRemovalPool> {
+  if (!sharedPoolPromise) {
+    sharedPoolPromise = (async () => {
+      const capabilities = await detectRuntimeCapabilities();
+      const override = readPoolOverrideFromUrl();
+      return new BackgroundRemovalPool(capabilities, override);
+    })();
   }
-
-  return {
-    stage: 'processing',
-    label: 'Removing background...',
-    percent,
-  };
+  return sharedPoolPromise;
 }
 
-export async function getImageDimensions(
-  blob: Blob,
-): Promise<{ width: number; height: number }> {
-  const objectUrl = URL.createObjectURL(blob);
-  try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const image = new Image();
-      image.onload = () => resolve(image);
-      image.onerror = () => reject(new Error('Could not decode processed image dimensions.'));
-      image.src = objectUrl;
-    });
-    return { width: img.naturalWidth, height: img.naturalHeight };
-  } finally {
-    URL.revokeObjectURL(objectUrl);
-  }
+export async function getRuntimeCapabilities(): Promise<RuntimeCapabilities> {
+  const pool = await getBackgroundRemovalPool();
+  return pool.getCapabilities();
+}
+
+export async function warmupBackgroundRemovalModel(
+  quality: QualityMode,
+  onProgress?: (loadedBytes: number, totalBytes: number) => void,
+): Promise<ExecutionMode> {
+  const pool = await getBackgroundRemovalPool();
+  return pool.warmup(quality, onProgress);
 }
 
 export async function removeImageBackground(
   file: File,
+  quality: QualityMode,
   onProgress: (progress: ProcessingProgress) => void,
-): Promise<RemovalResult> {
-  const config: Config = {
-    proxyToWorker: true,
-    output: {
-      format: 'image/png',
-      quality: 1,
+  onModeActive?: (mode: ExecutionMode, stepLabel: string) => void,
+  preferSoloMaxThreads: boolean = false,
+): Promise<PoolProcessResult> {
+  const pool = await getBackgroundRemovalPool();
+  return pool.processImage(
+    file,
+    quality,
+    {
+      onProgress,
+      onModeActive,
     },
-    progress: (key: string, current: number, total: number) => {
-      onProgress(mapProgress(key, current, total));
-    },
-  };
-
-  try {
-    const resultBlob = await removeBackground(file, config);
-    const { width, height } = await getImageDimensions(resultBlob);
-    return {
-      blob: resultBlob,
-      width,
-      height,
-    };
-  } catch (error) {
-    const detail =
-      error instanceof Error && error.message.trim() !== ''
-        ? error.message
-        : 'Unexpected processing error.';
-    throw new Error(`Background removal failed: ${detail}`);
-  }
+    preferSoloMaxThreads,
+  );
 }

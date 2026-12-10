@@ -1,19 +1,28 @@
 import { AnimatePresence, motion } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { BackgroundOption, ImageItem } from '../types/image';
 import { composeResultBlob, triggerBlobDownload } from '../utils/canvasCompose';
 import { buildDownloadFilename } from '../utils/downloadNaming';
 import { formatFileSize } from '../utils/validation';
 import { BackgroundControls } from './BackgroundControls';
 import { ComparisonSlider } from './ComparisonSlider';
-import { AlertCircleIcon, DownloadIcon, RefreshIcon, TrashIcon } from './Icons';
+import {
+  AlertCircleIcon,
+  DownloadIcon,
+  EyeIcon,
+  ImageIcon,
+  RefreshIcon,
+  TrashIcon,
+} from './Icons';
 import { MotionButton } from './MotionButton';
 
 interface ImageCardProps {
   item: ImageItem;
+  compact?: boolean;
   onRemove: (id: string) => void;
   onRetry: (id: string) => void;
   onBackgroundChange: (id: string, background: BackgroundOption) => void;
+  resolveResultBlob: (item: ImageItem) => Promise<Blob | null>;
 }
 
 function getStatusBadge(item: ImageItem): { label: string; className: string } {
@@ -43,27 +52,91 @@ function getStatusBadge(item: ImageItem): { label: string; className: string } {
         className:
           'bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300',
       };
+    case 'cancelled':
+      return {
+        label: 'Cancelled',
+        className:
+          'bg-amber-50 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300',
+      };
   }
 }
 
 export function ImageCard({
   item,
+  compact = false,
   onRemove,
   onRetry,
   onBackgroundChange,
+  resolveResultBlob,
 }: ImageCardProps) {
   const [isDownloading, setIsDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState<string | null>(null);
+  const [isInspecting, setIsInspecting] = useState(!compact);
+  const [hydratedOriginalUrl, setHydratedOriginalUrl] = useState<string | null>(null);
+  const [hydratedResultUrl, setHydratedResultUrl] = useState<string | null>(null);
+
   const statusBadge = getStatusBadge(item);
 
+  // Hydrate temporary full-res URLs only when inspecting (and revoke immediately on collapse/unmount)
+  useEffect(() => {
+    if (!isInspecting || item.status !== 'done') {
+      return;
+    }
+
+    let cancelled = false;
+    let createdResultUrl: string | null = null;
+    let createdOriginalUrl: string | null = null;
+
+    void Promise.resolve().then(() => {
+      if (cancelled) {
+        return;
+      }
+      if (!item.originalUrl) {
+        createdOriginalUrl = URL.createObjectURL(item.file);
+        setHydratedOriginalUrl(createdOriginalUrl);
+      }
+    });
+
+    if (!item.resultUrl) {
+      void resolveResultBlob(item).then((blob) => {
+        if (cancelled || !blob) {
+          return;
+        }
+        createdResultUrl = URL.createObjectURL(blob);
+        setHydratedResultUrl(createdResultUrl);
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      if (createdResultUrl) {
+        URL.revokeObjectURL(createdResultUrl);
+      }
+      if (createdOriginalUrl) {
+        URL.revokeObjectURL(createdOriginalUrl);
+      }
+      void Promise.resolve().then(() => {
+        setHydratedResultUrl(null);
+        setHydratedOriginalUrl(null);
+      });
+    };
+  }, [isInspecting, item, resolveResultBlob]);
+
+  const effectiveOriginalUrl = item.originalUrl ?? hydratedOriginalUrl;
+  const effectiveResultUrl = item.resultUrl ?? hydratedResultUrl;
+
   const handleDownload = async () => {
-    if (!item.resultBlob || isDownloading) {
+    if (isDownloading) {
       return;
     }
     setIsDownloading(true);
     setDownloadError(null);
     try {
-      const outputBlob = await composeResultBlob(item.resultBlob, item.background);
+      const rawBlob = await resolveResultBlob(item);
+      if (!rawBlob) {
+        throw new Error('Processed image data is unavailable.');
+      }
+      const outputBlob = await composeResultBlob(rawBlob, item.background);
       triggerBlobDownload(outputBlob, buildDownloadFilename(item.name));
     } catch (error) {
       setDownloadError(
@@ -78,10 +151,10 @@ export function ImageCard({
 
   return (
     <motion.article
-      layout
-      initial={{ opacity: 0, y: 12, scale: 0.98 }}
+      layout={!compact}
+      initial={compact ? false : { opacity: 0, y: 12, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.96 }}
+      exit={compact ? undefined : { opacity: 0, scale: 0.96 }}
       transition={{ duration: 0.24, ease: 'easeOut' }}
       className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
     >
@@ -101,6 +174,8 @@ export function ImageCard({
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             {formatFileSize(item.size)}
             {item.width && item.height ? ` · ${item.width} × ${item.height} px` : ''}
+            {item.processingMs !== null ? ` · ${(item.processingMs / 1000).toFixed(2)}s` : ''}
+            {item.fallbackLabel ? ` · ${item.fallbackLabel}` : ''}
           </p>
         </div>
 
@@ -116,10 +191,10 @@ export function ImageCard({
         </MotionButton>
       </div>
 
-      {/* Card Body with soft transition to result */}
+      {/* Card Body */}
       <div className="flex flex-1 flex-col gap-3 p-4">
         <AnimatePresence mode="wait">
-          {item.status === 'done' && item.resultUrl ? (
+          {item.status === 'done' ? (
             <motion.div
               key="done"
               initial={{ opacity: 0 }}
@@ -128,20 +203,38 @@ export function ImageCard({
               transition={{ duration: 0.25, ease: 'easeOut' }}
               className="flex flex-col gap-3"
             >
-              <ComparisonSlider
-                originalUrl={item.originalUrl}
-                resultUrl={item.resultUrl}
-                fileName={item.name}
-                background={item.background}
-                width={item.width}
-                height={item.height}
-              />
+              {isInspecting && effectiveOriginalUrl && effectiveResultUrl ? (
+                <>
+                  <ComparisonSlider
+                    originalUrl={effectiveOriginalUrl}
+                    resultUrl={effectiveResultUrl}
+                    fileName={item.name}
+                    background={item.background}
+                    width={item.width}
+                    height={item.height}
+                  />
 
-              <BackgroundControls
-                imageName={item.name}
-                background={item.background}
-                onChange={(nextBg) => onBackgroundChange(item.id, nextBg)}
-              />
+                  <BackgroundControls
+                    imageName={item.name}
+                    background={item.background}
+                    onChange={(nextBg) => onBackgroundChange(item.id, nextBg)}
+                  />
+                </>
+              ) : (
+                <div className="bg-checkerboard relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                  {item.thumbnailUrl ? (
+                    <img
+                      src={item.thumbnailUrl}
+                      alt={`${item.name} preview`}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-contain"
+                    />
+                  ) : (
+                    <ImageIcon className="h-8 w-8 text-slate-400" />
+                  )}
+                </div>
+              )}
 
               {downloadError && (
                 <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
@@ -150,15 +243,28 @@ export function ImageCard({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <MotionButton
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onRetry(item.id)}
-                  aria-label={`Reprocess ${item.name}`}
-                >
-                  <RefreshIcon className="h-3.5 w-3.5" />
-                  <span>Re-run</span>
-                </MotionButton>
+                <div className="flex items-center gap-1.5">
+                  {compact && (
+                    <MotionButton
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => setIsInspecting((prev) => !prev)}
+                    >
+                      <EyeIcon className="h-3.5 w-3.5" />
+                      <span>{isInspecting ? 'Compact view' : 'Compare & edit'}</span>
+                    </MotionButton>
+                  )}
+
+                  <MotionButton
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => onRetry(item.id)}
+                    aria-label={`Reprocess ${item.name}`}
+                  >
+                    <RefreshIcon className="h-3.5 w-3.5" />
+                    <span>Re-run</span>
+                  </MotionButton>
+                </div>
 
                 <MotionButton
                   variant="primary"
@@ -212,6 +318,29 @@ export function ImageCard({
                 </MotionButton>
               </div>
             </motion.div>
+          ) : item.status === 'cancelled' ? (
+            <motion.div
+              key="cancelled"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              className="flex flex-col items-center justify-center rounded-xl border border-amber-200 bg-amber-50/70 px-5 py-8 text-center dark:border-amber-900/60 dark:bg-amber-950/30"
+            >
+              <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
+                Processing cancelled
+              </p>
+              <div className="mt-3 flex items-center gap-2">
+                <MotionButton
+                  variant="primary"
+                  size="sm"
+                  onClick={() => onRetry(item.id)}
+                >
+                  <RefreshIcon className="h-3.5 w-3.5" />
+                  <span>Retry</span>
+                </MotionButton>
+              </div>
+            </motion.div>
           ) : (
             <motion.div
               key="pending"
@@ -221,11 +350,17 @@ export function ImageCard({
               transition={{ duration: 0.2, ease: 'easeOut' }}
               className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-950"
             >
-              <img
-                src={item.originalUrl}
-                alt={item.name}
-                className="h-full w-full object-contain opacity-45 blur-[1px]"
-              />
+              {item.originalUrl ? (
+                <img
+                  src={item.originalUrl}
+                  alt={item.name}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-contain opacity-45 blur-[1px]"
+                />
+              ) : (
+                <ImageIcon className="h-10 w-10 text-slate-400" />
+              )}
 
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/35 px-6 text-center backdrop-blur-[2px]">
                 {item.status === 'queued' ? (
