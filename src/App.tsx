@@ -1,5 +1,5 @@
 import { MotionConfig } from 'motion/react';
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { BatchToolbar } from './components/BatchToolbar';
 import { DropZone } from './components/DropZone';
 import { Footer } from './components/Footer';
@@ -7,8 +7,15 @@ import { Header } from './components/Header';
 import { AlertCircleIcon, ImageIcon, XIcon } from './components/Icons';
 import { VirtualizedImageGrid } from './components/VirtualizedImageGrid';
 import { useImageQueue } from './hooks/useImageQueue';
+import { useLiftPreferences } from './hooks/useLiftPreferences';
 import { useTheme } from './hooks/useTheme';
 import { registerServiceWorker } from './services/registerServiceWorker';
+
+const LiftWorkspace = lazy(() =>
+  import('./components/lift/LiftWorkspace').then((mod) => ({
+    default: mod.LiftWorkspace,
+  })),
+);
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -25,6 +32,17 @@ function isEditableElement(target: EventTarget | null): boolean {
 
 export function App() {
   const { theme, toggleTheme } = useTheme();
+  const {
+    viewMode,
+    setViewMode,
+    lowPower,
+    fallbackNotice,
+    dismissFallbackNotice,
+    triggerRuntimeFallback,
+    skipAnimation,
+    setSkipAnimation,
+    reducedMotion,
+  } = useLiftPreferences();
   const {
     items,
     validationErrors,
@@ -89,7 +107,13 @@ export function App() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex min-h-screen flex-col">
+      <div
+        className={
+          viewMode === 'lift'
+            ? 'lift-studio flex min-h-screen flex-col'
+            : 'flex min-h-screen flex-col'
+        }
+      >
         <Header
           theme={theme}
           onToggleTheme={toggleTheme}
@@ -98,76 +122,139 @@ export function App() {
           activeMode={activeMode}
           offlineReady={offlineReady}
           warmupPercent={warmupPercent}
+          viewMode={viewMode}
+          onViewModeChange={setViewMode}
         />
 
-        <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
-          <DropZone currentCount={items.length} onFilesSelected={addFiles} />
-
-          {validationErrors.length > 0 && (
+        {fallbackNotice && (
+          <div className="mx-auto w-full max-w-5xl px-4 pt-4 sm:px-6">
             <div
-              role="alert"
+              role="status"
               aria-live="polite"
-              className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
+              className="flex items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs text-teal-900 sm:text-sm dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-200"
             >
-              <div className="flex items-start gap-2.5">
-                <AlertCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
-                <ul className="space-y-1 text-xs sm:text-sm">
-                  {validationErrors.map((err, index) => (
-                    <li key={`${err}-${index}`}>{err}</li>
-                  ))}
-                </ul>
-              </div>
+              <span>{fallbackNotice}</span>
               <button
                 type="button"
-                onClick={dismissErrors}
-                aria-label="Dismiss validation errors"
-                className="cursor-pointer rounded-lg p-1 text-rose-700 hover:bg-rose-100 dark:text-rose-300 dark:hover:bg-rose-900/50"
+                onClick={dismissFallbackNotice}
+                aria-label="Dismiss view notice"
+                className="cursor-pointer rounded-lg p-1 text-teal-700 hover:bg-teal-100 dark:text-teal-300 dark:hover:bg-teal-900/60"
               >
                 <XIcon className="h-4 w-4" />
               </button>
             </div>
-          )}
+          </div>
+        )}
 
-          <BatchToolbar
-            items={items}
-            batchStats={batchStats}
-            isPaused={isPaused}
-            concurrency={concurrency}
-            onPause={pauseQueue}
-            onResume={resumeQueue}
-            onCancel={cancelQueue}
-            onClearAll={clearAll}
-            resolveResultBlob={resolveResultBlob}
-          />
-
-          {items.length === 0 ? (
-            <section
-              aria-label="Empty workspace"
-              className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/80 bg-white/60 px-6 py-12 text-center dark:border-slate-800/80 dark:bg-slate-900/40"
+        {viewMode === 'lift' ? (
+          <>
+            <Suspense
+              fallback={
+                <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center">
+                  <div className="h-9 w-9 animate-spin rounded-full border-2 border-slate-800 border-t-teal-400" />
+                  <p className="text-sm text-slate-400">Loading The Lift 3D studio...</p>
+                </main>
+              }
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                <ImageIcon className="h-6 w-6" />
-              </div>
-              <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">
-                No images yet
-              </h3>
-              <p className="mt-1 max-w-md text-xs text-slate-600 sm:text-sm dark:text-slate-400">
-                Add any number of photos above to strip their backgrounds cleanly, compare
-                before and after, swap in a custom backdrop, and export full-resolution PNGs.
-              </p>
-            </section>
-          ) : (
-            <VirtualizedImageGrid
-              items={items}
-              onRemove={removeItem}
-              onRetry={retryItem}
-              onBackgroundChange={updateBackground}
-              resolveResultBlob={resolveResultBlob}
-            />
-          )}
-        </main>
+              <LiftWorkspace
+                items={items}
+                validationErrors={validationErrors}
+                isPaused={isPaused}
+                batchStats={batchStats}
+                concurrency={concurrency}
+                addFiles={addFiles}
+                pauseQueue={pauseQueue}
+                resumeQueue={resumeQueue}
+                cancelQueue={cancelQueue}
+                removeItem={removeItem}
+                retryItem={retryItem}
+                resolveResultBlob={resolveResultBlob}
+                clearAll={clearAll}
+                dismissErrors={dismissErrors}
+                skipAnimation={skipAnimation}
+                onToggleSkipAnimation={() => setSkipAnimation(!skipAnimation)}
+                reducedMotion={reducedMotion}
+                lowPower={lowPower}
+                onFallbackToClassic={triggerRuntimeFallback}
+                onSwitchToClassic={() => setViewMode('classic')}
+              />
+            </Suspense>
+            <div className="dark mt-auto">
+              <Footer />
+            </div>
+          </>
+        ) : (
+          <>
+            <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-8">
+              <DropZone currentCount={items.length} onFilesSelected={addFiles} />
 
-        <Footer />
+              {validationErrors.length > 0 && (
+                <div
+                  role="alert"
+                  aria-live="polite"
+                  className="flex items-start justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200"
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+                    <ul className="space-y-1 text-xs sm:text-sm">
+                      {validationErrors.map((err, index) => (
+                        <li key={`${err}-${index}`}>{err}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={dismissErrors}
+                    aria-label="Dismiss validation errors"
+                    className="cursor-pointer rounded-lg p-1 text-rose-700 hover:bg-rose-100 dark:text-rose-300 dark:hover:bg-rose-900/50"
+                  >
+                    <XIcon className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+
+              <BatchToolbar
+                items={items}
+                batchStats={batchStats}
+                isPaused={isPaused}
+                concurrency={concurrency}
+                onPause={pauseQueue}
+                onResume={resumeQueue}
+                onCancel={cancelQueue}
+                onClearAll={clearAll}
+                resolveResultBlob={resolveResultBlob}
+              />
+
+              {items.length === 0 ? (
+                <section
+                  aria-label="Empty workspace"
+                  className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/80 bg-white/60 px-6 py-12 text-center dark:border-slate-800/80 dark:bg-slate-900/40"
+                >
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                    <ImageIcon className="h-6 w-6" />
+                  </div>
+                  <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">
+                    No images yet
+                  </h3>
+                  <p className="mt-1 max-w-md text-xs text-slate-600 sm:text-sm dark:text-slate-400">
+                    Add any number of photos above to strip their backgrounds cleanly, compare
+                    before and after, swap in a custom backdrop, and export full-resolution PNGs.
+                  </p>
+                </section>
+              ) : (
+                <VirtualizedImageGrid
+                  items={items}
+                  onRemove={removeItem}
+                  onRetry={retryItem}
+                  onBackgroundChange={updateBackground}
+                  resolveResultBlob={resolveResultBlob}
+                />
+              )}
+            </main>
+
+            <Footer />
+          </>
+        )}
       </div>
     </MotionConfig>
   );
