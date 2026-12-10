@@ -102,7 +102,7 @@ export function ComparisonSlider({
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       style={aspectStyle}
-      className={`relative max-h-[420px] w-full select-none overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 ${
+      className={`relative max-h-[420px] w-full select-none overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800 ${
         background.type === 'transparent' ? 'bg-checkerboard' : ''
       } touch-none cursor-ew-resize`}
     >
@@ -126,7 +126,7 @@ export function ComparisonSlider({
       <div
         aria-hidden="true"
         style={{ clipPath: `inset(0 ${100 - position}% 0 0)` }}
-        className="pointer-events-none absolute inset-0 bg-slate-100 dark:bg-slate-900"
+        className="pointer-events-none absolute inset-0 bg-zinc-100 dark:bg-zinc-950"
       >
         <img
           src={originalUrl}
@@ -137,10 +137,10 @@ export function ComparisonSlider({
       </div>
 
       {/* Corner badges */}
-      <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-md bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
+      <span className="pointer-events-none absolute top-2.5 left-2.5 rounded-md bg-zinc-950/80 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
         Before
       </span>
-      <span className="pointer-events-none absolute top-2.5 right-2.5 rounded-md bg-slate-900/75 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
+      <span className="pointer-events-none absolute top-2.5 right-2.5 rounded-md bg-zinc-950/80 px-2 py-0.5 text-[11px] font-medium text-white backdrop-blur-xs">
         After
       </span>
 
@@ -148,7 +148,7 @@ export function ComparisonSlider({
       <div
         aria-hidden="true"
         style={{ left: `${position}%` }}
-        className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_6px_rgba(15,23,42,0.5)]"
+        className="pointer-events-none absolute inset-y-0 w-0.5 -translate-x-1/2 bg-white shadow-[0_0_6px_rgba(9,9,11,0.55)]"
       />
 
       {/* Accessible slider handle */}
@@ -169,7 +169,7 @@ export function ComparisonSlider({
           setIsDragging(true);
         }}
         style={{ left: `${position}%` }}
-        className="absolute top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-teal-600 text-white shadow-md transition-colors hover:bg-teal-500 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2"
+        className="absolute top-1/2 flex h-9 w-9 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-white bg-teal-700 text-white shadow-md transition-colors hover:bg-teal-800 focus-visible:ring-2 focus-visible:ring-teal-400 focus-visible:ring-offset-2 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300"
       >
         <ChevronsLeftRightIcon className="h-4 w-4" />
       </div>

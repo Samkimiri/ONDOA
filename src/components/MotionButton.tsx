@@ -12,24 +12,24 @@ interface MotionButtonProps extends Omit<HTMLMotionProps<'button'>, 'children'> 
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-teal-600 text-white shadow-sm hover:bg-teal-700 dark:bg-teal-500 dark:text-slate-950 dark:hover:bg-teal-400',
+    'bg-teal-700 text-white shadow-xs hover:bg-teal-800 dark:bg-teal-400 dark:text-zinc-950 dark:hover:bg-teal-300',
   secondary:
-    'border border-slate-300 bg-white text-slate-800 shadow-xs hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700',
+    'border border-zinc-200 bg-white text-zinc-800 shadow-xs hover:bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800',
   ghost:
-    'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white',
+    'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-900 dark:hover:text-zinc-100',
   danger:
-    'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-800/70 dark:bg-rose-950/60 dark:text-rose-300 dark:hover:bg-rose-900/60',
+    'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100 dark:border-rose-900/70 dark:bg-rose-950/50 dark:text-rose-300 dark:hover:bg-rose-900/60',
 };
 
 const STUDIO_VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'bg-teal-500 text-slate-950 font-semibold shadow-[0_0_20px_rgba(20,184,166,0.28)] hover:bg-teal-400',
+    'bg-teal-400 text-zinc-950 font-semibold shadow-[0_0_20px_rgba(45,212,191,0.22)] hover:bg-teal-300',
   secondary:
-    'border border-slate-700/90 bg-slate-900/90 text-slate-100 hover:border-teal-500/60 hover:bg-slate-800',
+    'border border-zinc-800 bg-zinc-900/90 text-zinc-100 hover:border-teal-400/50 hover:bg-zinc-800/90',
   ghost:
-    'text-slate-300 hover:bg-slate-800/80 hover:text-white',
+    'text-zinc-400 hover:bg-zinc-900 hover:text-zinc-100',
   danger:
-    'border border-rose-800/80 bg-rose-950/60 text-rose-300 hover:bg-rose-900/70',
+    'border border-rose-900/80 bg-rose-950/60 text-rose-300 hover:bg-rose-900/70',
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

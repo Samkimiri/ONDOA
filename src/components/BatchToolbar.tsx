@@ -75,11 +75,11 @@ export function BatchToolbar({
   return (
     <section
       aria-label="Batch actions"
-      className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-xs dark:border-slate-800 dark:bg-slate-900"
+      className="flex flex-col gap-3 rounded-2xl border border-zinc-200/90 bg-white px-4 py-3 shadow-xs dark:border-zinc-800/90 dark:bg-[#111114]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-700 dark:text-slate-300">
-          <span className="font-semibold text-slate-900 dark:text-white">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-700 dark:text-zinc-300">
+          <span className="font-semibold text-zinc-900 dark:text-zinc-50">
             {batchStats.completed} of {batchStats.total} ready
           </span>
           {activeCount > 0 && (
@@ -90,7 +90,7 @@ export function BatchToolbar({
             </span>
           )}
           {etaText && !isPaused && activeCount > 0 && (
-            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+            <span className="text-xs font-medium text-zinc-500 tabular-nums dark:text-zinc-400">
               {etaText}
             </span>
           )}
@@ -100,7 +100,7 @@ export function BatchToolbar({
             </span>
           )}
           {batchStats.cancelled > 0 && (
-            <span className="text-xs text-slate-500 dark:text-slate-400">
+            <span className="text-xs text-zinc-500 dark:text-zinc-400">
               · {batchStats.cancelled} cancelled
             </span>
           )}
@@ -161,10 +161,10 @@ export function BatchToolbar({
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={overallPercent}
-          className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+          className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800"
         >
           <motion.div
-            className="h-full w-full bg-teal-600 dark:bg-teal-400"
+            className="h-full w-full bg-teal-700 dark:bg-teal-400"
             style={{ transformOrigin: 'left' }}
             initial={{ scaleX: 0 }}
             animate={{ scaleX: overallFraction }}

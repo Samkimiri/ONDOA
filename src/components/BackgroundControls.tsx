@@ -11,9 +11,9 @@ interface BackgroundControlsProps {
 
 const PRESET_COLORS = [
   { label: 'Pure White', value: '#ffffff' },
-  { label: 'Jet Black', value: '#0f172a' },
-  { label: 'Cool Slate', value: '#e2e8f0' },
-  { label: 'Teal', value: '#0d9488' },
+  { label: 'Obsidian', value: '#09090b' },
+  { label: 'Soft Zinc', value: '#e4e4e7' },
+  { label: 'Petrol Teal', value: '#0f766e' },
   { label: 'Sky Blue', value: '#0284c7' },
   { label: 'Coral', value: '#f43f5e' },
   { label: 'Warm Amber', value: '#f59e0b' },
@@ -27,7 +27,7 @@ export function BackgroundControls({
 }: BackgroundControlsProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [bgError, setBgError] = useState<string | null>(null);
-  const activeColor = background.type === 'color' ? background.color : '#0d9488';
+  const activeColor = background.type === 'color' ? background.color : '#0f766e';
 
   const handleImagePick = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -52,9 +52,9 @@ export function BackgroundControls({
   };
 
   return (
-    <div className="space-y-2.5 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-900/60">
+    <div className="space-y-2.5 rounded-xl border border-zinc-200/90 bg-zinc-50/80 p-3 dark:border-zinc-800/90 dark:bg-zinc-900/60">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+        <span className="text-xs font-medium text-zinc-700 dark:text-zinc-300">
           Background
         </span>
 
@@ -72,8 +72,8 @@ export function BackgroundControls({
             aria-pressed={background.type === 'transparent'}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
               background.type === 'transparent'
-                ? 'border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-400 dark:bg-teal-950/60 dark:text-teal-200'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                ? 'border-teal-700 bg-teal-50/90 text-teal-900 dark:border-teal-400 dark:bg-teal-950/60 dark:text-teal-200'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
             }`}
           >
             <CheckerIcon className="h-3.5 w-3.5" />
@@ -89,14 +89,14 @@ export function BackgroundControls({
             aria-pressed={background.type === 'color'}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
               background.type === 'color'
-                ? 'border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-400 dark:bg-teal-950/60 dark:text-teal-200'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                ? 'border-teal-700 bg-teal-50/90 text-teal-900 dark:border-teal-400 dark:bg-teal-950/60 dark:text-teal-200'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
             }`}
           >
             <span
               aria-hidden="true"
               style={{ backgroundColor: activeColor }}
-              className="h-3.5 w-3.5 rounded-full border border-slate-300 dark:border-slate-600"
+              className="h-3.5 w-3.5 rounded-full border border-zinc-300 dark:border-zinc-600"
             />
             <span>Color</span>
           </button>
@@ -107,8 +107,8 @@ export function BackgroundControls({
             aria-pressed={background.type === 'image'}
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition-colors ${
               background.type === 'image'
-                ? 'border-teal-600 bg-teal-50 text-teal-800 dark:border-teal-400 dark:bg-teal-950/60 dark:text-teal-200'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                ? 'border-teal-700 bg-teal-50/90 text-teal-900 dark:border-teal-400 dark:bg-teal-950/60 dark:text-teal-200'
+                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-300 dark:hover:bg-zinc-700'
             }`}
           >
             <ImageIcon className="h-3.5 w-3.5" />
@@ -141,14 +141,14 @@ export function BackgroundControls({
                 style={{ backgroundColor: preset.value }}
                 className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
                   isSelected
-                    ? 'scale-110 border-teal-600 ring-2 ring-teal-500/40 dark:border-teal-400'
-                    : 'border-slate-300 dark:border-slate-600'
+                    ? 'scale-110 border-teal-700 ring-2 ring-teal-600/35 dark:border-teal-400'
+                    : 'border-zinc-300 dark:border-zinc-600'
                 }`}
               />
             );
           })}
 
-          <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          <label className="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-700 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-200">
             <input
               type="color"
               value={background.color}
@@ -162,8 +162,8 @@ export function BackgroundControls({
       )}
 
       {background.type === 'image' && (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs dark:border-slate-700 dark:bg-slate-800">
-          <span className="truncate text-slate-700 dark:text-slate-300">
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-800">
+          <span className="truncate text-zinc-700 dark:text-zinc-300">
             Backdrop: <strong className="font-medium">{background.fileName}</strong>
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -178,7 +178,7 @@ export function BackgroundControls({
               type="button"
               onClick={() => onChange({ type: 'transparent' })}
               aria-label="Clear custom background image"
-              className="cursor-pointer rounded p-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200"
+              className="cursor-pointer rounded p-0.5 text-zinc-500 hover:bg-zinc-100 hover:text-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-200"
             >
               <XIcon className="h-3.5 w-3.5" />
             </button>

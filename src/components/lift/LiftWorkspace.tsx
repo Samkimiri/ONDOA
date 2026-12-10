@@ -106,7 +106,7 @@ function getFilmstripDotClass(item: ImageItem): string {
     case 'processing':
       return 'bg-teal-400 animate-pulse';
     case 'queued':
-      return 'bg-slate-400';
+      return 'bg-zinc-400';
     case 'error':
       return 'bg-rose-400';
     case 'cancelled':
@@ -373,14 +373,14 @@ export function LiftWorkspace({
           <h2 className="lift-heading text-lg font-bold tracking-tight text-white sm:text-xl">
             The Lift
           </h2>
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/40 bg-teal-950/60 px-2.5 py-0.5 text-xs font-medium text-teal-300">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-500/35 bg-teal-950/60 px-2.5 py-0.5 text-xs font-medium text-teal-300">
             <span className="h-1.5 w-1.5 rounded-full bg-teal-400" />
             <span>
               Stage {stageMeta.index}/6 · {stageMeta.label}
             </span>
           </span>
           {activeItem && (
-            <span className="max-w-[180px] truncate text-xs text-slate-400 sm:max-w-xs">
+            <span className="max-w-[180px] truncate text-xs text-zinc-400 sm:max-w-xs">
               {activeItem.name}
             </span>
           )}
@@ -524,8 +524,8 @@ export function LiftWorkspace({
         onDrop={handleDrop}
         className={`lift-grid-backdrop relative h-[330px] w-full overflow-hidden rounded-3xl border transition-colors sm:h-[390px] ${
           isDragging
-            ? 'border-teal-400 shadow-[0_0_32px_rgba(20,184,166,0.28)]'
-            : 'border-slate-800/90'
+            ? 'border-teal-400 shadow-[0_0_28px_rgba(45,212,191,0.22)]'
+            : 'border-zinc-800/90'
         }`}
       >
         <LiftSceneErrorBoundary onError={onFallbackToClassic}>
@@ -544,14 +544,14 @@ export function LiftWorkspace({
         {/* Empty State Overlay */}
         {!activeItem && (
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
-            <div className="pointer-events-auto max-w-md rounded-2xl border border-slate-800/90 bg-[#0a0b0d]/85 p-6 backdrop-blur-md">
-              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-teal-500/30 bg-teal-950/70 text-teal-400">
+            <div className="pointer-events-auto max-w-md rounded-2xl border border-zinc-800/90 bg-[#111114]/90 p-6 backdrop-blur-md">
+              <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-teal-500/30 bg-teal-950/60 text-teal-400">
                 <UploadIcon className="h-6 w-6" />
               </div>
               <h3 className="lift-heading text-base font-bold text-white sm:text-lg">
                 Drop a photo into The Lift
               </h3>
-              <p className="mt-1.5 text-xs text-slate-400 sm:text-sm">
+              <p className="mt-1.5 text-xs text-zinc-400 sm:text-sm">
                 Drag and drop JPG, PNG, WebP, AVIF, BMP, or GIF files here — or paste
                 with Ctrl+V / Cmd+V.
               </p>
@@ -569,7 +569,7 @@ export function LiftWorkspace({
                   <span>Classic view</span>
                 </MotionButton>
               </div>
-              <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-slate-400">
+              <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-zinc-400">
                 <ShieldCheckIcon className="h-3.5 w-3.5 shrink-0 text-teal-400" />
                 <span>100% local in your browser — images never leave your device.</span>
               </p>
@@ -579,8 +579,8 @@ export function LiftWorkspace({
 
         {/* Drag-over visual cue when an image is already loaded */}
         {activeItem && isDragging && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#0a0b0d]/70 backdrop-blur-xs">
-            <div className="rounded-2xl border border-teal-400 bg-slate-950/90 px-6 py-4 text-center">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-[#09090b]/75 backdrop-blur-xs">
+            <div className="rounded-2xl border border-teal-400 bg-zinc-950/95 px-6 py-4 text-center">
               <p className="lift-heading text-sm font-semibold text-teal-300 sm:text-base">
                 Drop to add images to The Lift
               </p>
@@ -592,8 +592,8 @@ export function LiftWorkspace({
         {activeItem &&
           (activeItem.status === 'queued' || activeItem.status === 'processing') && (
             <div className="pointer-events-none absolute right-4 bottom-4 left-4 flex justify-center">
-              <div className="w-full max-w-sm rounded-2xl border border-teal-500/35 bg-[#0a0b0d]/90 px-4 py-3 backdrop-blur-md">
-                <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-100">
+              <div className="w-full max-w-sm rounded-2xl border border-teal-500/30 bg-[#111114]/90 px-4 py-3 backdrop-blur-md">
+                <div className="flex items-center justify-between gap-2 text-xs font-medium text-zinc-100">
                   <span className="truncate">
                     {activeItem.status === 'queued'
                       ? 'Waiting in queue...'
@@ -612,7 +612,7 @@ export function LiftWorkspace({
                   aria-valuemin={0}
                   aria-valuemax={100}
                   aria-valuenow={activeItem.progress?.percent ?? undefined}
-                  className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-800"
+                  className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800"
                 >
                   {activeItem.progress?.percent !== null &&
                   activeItem.progress?.percent !== undefined ? (
@@ -631,8 +631,8 @@ export function LiftWorkspace({
         {/* Clear Error / Cancelled Overlay (Scan stops immediately) */}
         {activeItem &&
           (activeItem.status === 'error' || activeItem.status === 'cancelled') && (
-            <div className="absolute inset-0 flex items-center justify-center bg-[#0a0b0d]/75 px-4 backdrop-blur-xs">
-              <div className="w-full max-w-sm rounded-2xl border border-rose-800/70 bg-slate-950/95 p-5 text-center">
+            <div className="absolute inset-0 flex items-center justify-center bg-[#09090b]/80 px-4 backdrop-blur-xs">
+              <div className="w-full max-w-sm rounded-2xl border border-rose-900/70 bg-[#111114]/95 p-5 text-center">
                 <AlertCircleIcon className="mx-auto h-7 w-7 text-rose-400" />
                 <h3 className="lift-heading mt-2 text-sm font-semibold text-white">
                   {activeItem.status === 'cancelled'
@@ -671,7 +671,7 @@ export function LiftWorkspace({
         {/* Stage info pill when viewing completed item */}
         {activeItem?.status === 'done' && (
           <div className="pointer-events-none absolute top-3 left-3 hidden sm:block">
-            <div className="rounded-full border border-slate-800/90 bg-[#0a0b0d]/85 px-3 py-1 text-[11px] text-slate-300 backdrop-blur-sm">
+            <div className="rounded-full border border-zinc-800/90 bg-[#111114]/85 px-3 py-1 text-[11px] text-zinc-300 backdrop-blur-sm">
               {activeStage === 'drop'
                 ? 'Move pointer to tilt slab · Click Peel cube to lift cutout'
                 : 'Cutout lifted · Click Drop cube to inspect original slab'}
@@ -707,7 +707,7 @@ export function LiftWorkspace({
                   className={`flex shrink-0 items-center gap-2 rounded-full border py-1 pr-1.5 pl-1.5 transition-colors ${
                     isSelected
                       ? 'border-teal-400 bg-teal-950/50 text-white'
-                      : 'border-slate-800 bg-slate-900/80 text-slate-300 hover:border-slate-700'
+                      : 'border-zinc-800 bg-zinc-900/80 text-zinc-300 hover:border-zinc-700'
                   }`}
                 >
                   <button
@@ -715,7 +715,7 @@ export function LiftWorkspace({
                     onClick={() => setSelectedId(item.id)}
                     className="flex cursor-pointer items-center gap-2 rounded-full pr-1 text-left"
                   >
-                    <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-slate-800">
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-zinc-800">
                       {thumbSrc ? (
                         <img
                           src={thumbSrc}
@@ -723,7 +723,7 @@ export function LiftWorkspace({
                           className="h-full w-full object-cover"
                         />
                       ) : (
-                        <ImageIcon className="h-3.5 w-3.5 text-slate-400" />
+                        <ImageIcon className="h-3.5 w-3.5 text-zinc-400" />
                       )}
                     </span>
                     <span
@@ -737,7 +737,7 @@ export function LiftWorkspace({
                     type="button"
                     onClick={() => removeItem(item.id)}
                     aria-label={`Remove ${item.name}`}
-                    className="cursor-pointer rounded-full p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                    className="cursor-pointer rounded-full p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
                   >
                     <XIcon className="h-3 w-3" />
                   </button>

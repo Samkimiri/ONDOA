@@ -131,7 +131,7 @@ export function App() {
             <div
               role="status"
               aria-live="polite"
-              className="flex items-center justify-between gap-3 rounded-xl border border-teal-200 bg-teal-50 px-4 py-2.5 text-xs text-teal-900 sm:text-sm dark:border-teal-800/70 dark:bg-teal-950/50 dark:text-teal-200"
+              className="flex items-center justify-between gap-3 rounded-xl border border-teal-700/25 bg-teal-50/80 px-4 py-2.5 text-xs text-teal-950 sm:text-sm dark:border-teal-800/60 dark:bg-teal-950/40 dark:text-teal-200"
             >
               <span>{fallbackNotice}</span>
               <button
@@ -151,8 +151,8 @@ export function App() {
             <Suspense
               fallback={
                 <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center gap-3 px-4 py-12 text-center">
-                  <div className="h-9 w-9 animate-spin rounded-full border-2 border-slate-800 border-t-teal-400" />
-                  <p className="text-sm text-slate-400">Loading The Lift 3D studio...</p>
+                  <div className="h-9 w-9 animate-spin rounded-full border-2 border-zinc-800 border-t-teal-400" />
+                  <p className="text-sm text-zinc-400">Loading The Lift 3D studio...</p>
                 </main>
               }
             >
@@ -228,15 +228,15 @@ export function App() {
               {items.length === 0 ? (
                 <section
                   aria-label="Empty workspace"
-                  className="flex flex-col items-center justify-center rounded-2xl border border-slate-200/80 bg-white/60 px-6 py-12 text-center dark:border-slate-800/80 dark:bg-slate-900/40"
+                  className="flex flex-col items-center justify-center rounded-2xl border border-zinc-200/80 bg-white/70 px-6 py-12 text-center dark:border-zinc-800/80 dark:bg-[#111114]/70"
                 >
-                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                  <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100 text-zinc-500 dark:bg-zinc-900 dark:text-zinc-400">
                     <ImageIcon className="h-6 w-6" />
                   </div>
-                  <h3 className="mt-3 text-sm font-semibold text-slate-900 dark:text-white">
+                  <h3 className="mt-3 text-sm font-semibold text-zinc-900 dark:text-zinc-50">
                     No images yet
                   </h3>
-                  <p className="mt-1 max-w-md text-xs text-slate-600 sm:text-sm dark:text-slate-400">
+                  <p className="mt-1 max-w-md text-xs text-zinc-600 sm:text-sm dark:text-zinc-400">
                     Add any number of photos above to strip their backgrounds cleanly, compare
                     before and after, swap in a custom backdrop, and export full-resolution PNGs.
                   </p>

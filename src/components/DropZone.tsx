@@ -99,25 +99,25 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
         transition={{ duration: 0.18, ease: 'easeOut' }}
         className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors sm:px-10 sm:py-12 ${
           isDragging
-            ? 'cursor-copy border-teal-500 bg-teal-50/80 shadow-md dark:border-teal-400 dark:bg-teal-950/35'
-            : 'border-slate-300 bg-white hover:border-teal-500/70 hover:bg-slate-50/80 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-teal-400/70 dark:hover:bg-slate-900/80'
+            ? 'cursor-copy border-teal-700 bg-teal-50/70 shadow-md dark:border-teal-400 dark:bg-teal-950/30'
+            : 'border-zinc-300 bg-white hover:border-teal-700/60 hover:bg-zinc-50/80 dark:border-zinc-800 dark:bg-[#111114] dark:hover:border-teal-400/60 dark:hover:bg-zinc-900/90'
         }`}
       >
         <div
           className={`mb-4 flex h-14 w-14 items-center justify-center rounded-2xl transition-colors ${
             isDragging
-              ? 'bg-teal-600 text-white dark:bg-teal-500 dark:text-slate-950'
-              : 'bg-teal-50 text-teal-600 group-hover:bg-teal-100 dark:bg-teal-950/70 dark:text-teal-400 dark:group-hover:bg-teal-900/70'
+              ? 'bg-teal-700 text-white dark:bg-teal-400 dark:text-zinc-950'
+              : 'bg-teal-50 text-teal-700 group-hover:bg-teal-100/80 dark:bg-teal-950/60 dark:text-teal-400 dark:group-hover:bg-teal-900/60'
           }`}
         >
           {isDragging ? <ImageIcon className="h-7 w-7" /> : <UploadIcon className="h-7 w-7" />}
         </div>
 
-        <h2 className="text-base font-semibold text-slate-900 sm:text-lg dark:text-white">
+        <h2 className="text-base font-semibold text-zinc-900 sm:text-lg dark:text-zinc-50">
           {isDragging ? 'Drop your images to start' : 'Drop images here, paste, or browse'}
         </h2>
 
-        <p className="mt-1.5 max-w-lg text-xs text-slate-600 sm:text-sm dark:text-slate-400">
+        <p className="mt-1.5 max-w-lg text-xs text-zinc-600 sm:text-sm dark:text-zinc-400">
           Supports JPG, PNG, WebP, AVIF, BMP, and GIF — any file size or batch count.
           Paste anytime with Ctrl+V / Cmd+V.
         </p>
@@ -134,13 +134,13 @@ export function DropZone({ currentCount, onFilesSelected }: DropZoneProps) {
             <span>Choose images</span>
           </MotionButton>
 
-          <span className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+          <span className="rounded-full border border-zinc-200 bg-zinc-100 px-3 py-1 text-xs font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300">
             {currentCount > 0 ? `${currentCount} in workspace` : 'Unlimited batch · Free'}
           </span>
         </div>
 
-        <p className="mt-5 inline-flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-          <ShieldCheckIcon className="h-3.5 w-3.5 shrink-0 text-teal-600 dark:text-teal-400" />
+        <p className="mt-5 inline-flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+          <ShieldCheckIcon className="h-3.5 w-3.5 shrink-0 text-teal-700 dark:text-teal-400" />
           <span>Images never leave your device — processed locally in your browser.</span>
         </p>
       </motion.div>

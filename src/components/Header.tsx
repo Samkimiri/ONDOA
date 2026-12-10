@@ -52,8 +52,8 @@ export function Header({
       transition={{ duration: 0.28, ease: 'easeOut' }}
       className={
         isLift
-          ? 'border-b border-slate-800/90 bg-[#0a0b0d]/95 backdrop-blur-md'
-          : 'border-b border-slate-200/80 bg-white/85 backdrop-blur-md dark:border-slate-800/80 dark:bg-slate-900/85'
+          ? 'border-b border-zinc-800/90 bg-[#09090b]/95 backdrop-blur-md'
+          : 'border-b border-zinc-200/80 bg-white/85 backdrop-blur-md dark:border-zinc-800/80 dark:bg-[#09090b]/85'
       }
     >
       <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
@@ -65,7 +65,7 @@ export function Header({
                 className={
                   isLift
                     ? 'text-lg font-bold tracking-tight text-white sm:text-xl'
-                    : 'text-lg font-bold tracking-tight text-slate-900 sm:text-xl dark:text-white'
+                    : 'text-lg font-bold tracking-tight text-zinc-900 sm:text-xl dark:text-zinc-50'
                 }
               >
                 Ondoa
@@ -74,8 +74,8 @@ export function Header({
                 data-testid="execution-mode-badge"
                 className={
                   isLift
-                    ? 'inline-flex items-center gap-1 rounded-full border border-slate-800 bg-slate-900 px-2 py-0.5 text-[11px] font-medium text-slate-300'
-                    : 'inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                    ? 'inline-flex items-center gap-1 rounded-full border border-zinc-800 bg-zinc-900 px-2 py-0.5 text-[11px] font-medium text-zinc-300'
+                    : 'inline-flex items-center gap-1 rounded-full border border-zinc-200 bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-300'
                 }
                 title="Active local inference engine"
               >
@@ -83,7 +83,7 @@ export function Header({
                   className={
                     isLift
                       ? 'h-3 w-3 text-teal-400'
-                      : 'h-3 w-3 text-teal-600 dark:text-teal-400'
+                      : 'h-3 w-3 text-teal-700 dark:text-teal-400'
                   }
                 />
                 <span>{formatExecutionMode(activeMode)}</span>
@@ -93,8 +93,8 @@ export function Header({
                   data-testid="offline-ready-badge"
                   className={
                     isLift
-                      ? 'hidden items-center gap-1 rounded-full bg-teal-950/70 px-2 py-0.5 text-[11px] font-medium text-teal-300 sm:inline-flex'
-                      : 'hidden items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 sm:inline-flex dark:bg-emerald-950/60 dark:text-emerald-300'
+                      ? 'hidden items-center gap-1 rounded-full border border-teal-800/60 bg-teal-950/60 px-2 py-0.5 text-[11px] font-medium text-teal-300 sm:inline-flex'
+                      : 'hidden items-center gap-1 rounded-full border border-teal-200/80 bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 sm:inline-flex dark:border-teal-800/60 dark:bg-teal-950/60 dark:text-teal-300'
                   }
                   title="Model cached locally for offline use"
                 >
@@ -102,7 +102,7 @@ export function Header({
                     className={
                       isLift
                         ? 'h-1.5 w-1.5 rounded-full bg-teal-400'
-                        : 'h-1.5 w-1.5 rounded-full bg-emerald-500'
+                        : 'h-1.5 w-1.5 rounded-full bg-teal-600 dark:bg-teal-400'
                     }
                   />
                   <span>Offline ready</span>
@@ -111,8 +111,8 @@ export function Header({
                 <span
                   className={
                     isLift
-                      ? 'hidden items-center gap-1 rounded-full bg-teal-950/70 px-2 py-0.5 text-[11px] font-medium text-teal-300 sm:inline-flex'
-                      : 'hidden items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-700 sm:inline-flex dark:bg-teal-950/60 dark:text-teal-300'
+                      ? 'hidden items-center gap-1 rounded-full bg-teal-950/60 px-2 py-0.5 text-[11px] font-medium text-teal-300 sm:inline-flex'
+                      : 'hidden items-center gap-1 rounded-full bg-teal-50 px-2 py-0.5 text-[11px] font-medium text-teal-800 sm:inline-flex dark:bg-teal-950/60 dark:text-teal-300'
                   }
                 >
                   <span>Caching model {warmupPercent}%</span>
@@ -122,8 +122,8 @@ export function Header({
             <p
               className={
                 isLift
-                  ? 'text-xs text-slate-400 sm:text-sm'
-                  : 'text-xs text-slate-600 sm:text-sm dark:text-slate-400'
+                  ? 'text-xs text-zinc-400 sm:text-sm'
+                  : 'text-xs text-zinc-600 sm:text-sm dark:text-zinc-400'
               }
             >
               Remove backgrounds in seconds
@@ -137,8 +137,8 @@ export function Header({
             aria-label="Workspace view mode"
             className={
               isLift
-                ? 'inline-flex rounded-full border border-slate-800 bg-slate-900/90 p-0.5'
-                : 'inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800'
+                ? 'inline-flex rounded-full border border-zinc-800 bg-zinc-900/90 p-0.5'
+                : 'inline-flex rounded-xl border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-800 dark:bg-zinc-900'
             }
           >
             <button
@@ -148,8 +148,8 @@ export function Header({
               aria-pressed={!isLift}
               className={`cursor-pointer px-2.5 py-1 text-xs font-medium transition-colors ${
                 isLift
-                  ? 'rounded-full text-slate-400 hover:text-white'
-                  : 'rounded-lg bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                  ? 'rounded-full text-zinc-400 hover:text-white'
+                  : 'rounded-lg bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
               }`}
             >
               Classic view
@@ -161,8 +161,8 @@ export function Header({
               aria-pressed={isLift}
               className={`cursor-pointer px-2.5 py-1 text-xs font-medium transition-colors ${
                 isLift
-                  ? 'rounded-full bg-teal-500 text-slate-950 shadow-[0_0_12px_rgba(20,184,166,0.35)]'
-                  : 'rounded-lg text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                  ? 'rounded-full bg-teal-400 text-zinc-950 shadow-[0_0_14px_rgba(45,212,191,0.28)]'
+                  : 'rounded-lg text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
               The Lift 3D
@@ -174,8 +174,8 @@ export function Header({
             aria-label="Processing quality mode"
             className={
               isLift
-                ? 'inline-flex rounded-full border border-slate-800 bg-slate-900/90 p-0.5'
-                : 'inline-flex rounded-xl border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-700 dark:bg-slate-800'
+                ? 'inline-flex rounded-full border border-zinc-800 bg-zinc-900/90 p-0.5'
+                : 'inline-flex rounded-xl border border-zinc-200 bg-zinc-100 p-0.5 dark:border-zinc-800 dark:bg-zinc-900'
             }
           >
             <button
@@ -187,11 +187,11 @@ export function Header({
               } ${
                 qualityMode === 'fast'
                   ? isLift
-                    ? 'bg-slate-800 text-teal-300'
-                    : 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                    ? 'bg-zinc-800 text-teal-300'
+                    : 'bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
                   : isLift
-                    ? 'text-slate-400 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                    ? 'text-zinc-400 hover:text-white'
+                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
               Fast
@@ -205,11 +205,11 @@ export function Header({
               } ${
                 qualityMode === 'best'
                   ? isLift
-                    ? 'bg-slate-800 text-teal-300'
-                    : 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-white'
+                    ? 'bg-zinc-800 text-teal-300'
+                    : 'bg-white text-zinc-900 shadow-xs dark:bg-zinc-800 dark:text-zinc-50'
                   : isLift
-                    ? 'text-slate-400 hover:text-white'
-                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+                    ? 'text-zinc-400 hover:text-white'
+                    : 'text-zinc-600 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100'
               }`}
             >
               Best quality
@@ -231,7 +231,7 @@ export function Header({
                 </>
               ) : (
                 <>
-                  <MoonIcon className="h-4 w-4 text-slate-700" />
+                  <MoonIcon className="h-4 w-4 text-zinc-700" />
                   <span className="hidden sm:inline">Dark</span>
                 </>
               )}

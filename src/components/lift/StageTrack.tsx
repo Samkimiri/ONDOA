@@ -39,12 +39,12 @@ export function StageTrack({
   return (
     <nav
       aria-label="The Lift 6-stage workflow track"
-      className="rounded-2xl border border-slate-800/90 bg-[#0d1014]/90 px-3 py-3 sm:px-5 sm:py-3.5"
+      className="rounded-2xl border border-zinc-800/90 bg-[#111114]/95 px-3 py-3 sm:px-5 sm:py-3.5"
     >
       <div className="relative grid grid-cols-6 items-start gap-1 sm:gap-3">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute top-[19px] right-[8%] left-[8%] h-px bg-slate-800"
+          className="pointer-events-none absolute top-[19px] right-[8%] left-[8%] h-px bg-zinc-800"
         />
 
         {LIFT_STAGES.map((stageMeta, idx) => {
@@ -58,12 +58,12 @@ export function StageTrack({
           );
 
           const cubeStyles = !stageMeta.available
-            ? 'border-slate-800 bg-slate-950/80 text-slate-600'
+            ? 'border-zinc-800 bg-zinc-950/90 text-zinc-600'
             : isActive
-              ? 'border-teal-400 bg-teal-500/20 text-teal-300 shadow-[0_0_18px_rgba(20,184,166,0.55)]'
+              ? 'border-teal-400 bg-teal-500/15 text-teal-300 shadow-[0_0_16px_rgba(45,212,191,0.38)]'
               : isCompleted
-                ? 'border-teal-500/70 bg-teal-950/80 text-teal-300 shadow-[0_0_10px_rgba(20,184,166,0.22)] hover:border-teal-400'
-                : 'border-slate-700/80 bg-slate-900 text-slate-400';
+                ? 'border-teal-500/60 bg-teal-950/70 text-teal-300 shadow-[0_0_10px_rgba(45,212,191,0.16)] hover:border-teal-400'
+                : 'border-zinc-700/80 bg-zinc-900 text-zinc-400';
 
           return (
             <button
@@ -120,8 +120,8 @@ export function StageTrack({
                   isActive
                     ? 'text-teal-300'
                     : isCompleted
-                      ? 'text-slate-200'
-                      : 'text-slate-500'
+                      ? 'text-zinc-200'
+                      : 'text-zinc-500'
                 }`}
               >
                 {stageMeta.label}

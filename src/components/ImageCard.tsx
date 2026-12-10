@@ -31,20 +31,20 @@ function getStatusBadge(item: ImageItem): { label: string; className: string } {
       return {
         label: 'Queued',
         className:
-          'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+          'bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300',
       };
     case 'processing':
       return {
         label:
           item.progress?.stage === 'downloading' ? 'Downloading model' : 'Processing',
         className:
-          'bg-teal-50 text-teal-700 dark:bg-teal-950/70 dark:text-teal-300',
+          'bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300',
       };
     case 'done':
       return {
         label: 'Ready',
         className:
-          'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300',
+          'bg-teal-50 text-teal-800 dark:bg-teal-950/60 dark:text-teal-300',
       };
     case 'error':
       return {
@@ -156,13 +156,13 @@ export function ImageCard({
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={compact ? undefined : { opacity: 0, scale: 0.96 }}
       transition={{ duration: 0.24, ease: 'easeOut' }}
-      className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900"
+      className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200/90 bg-white shadow-xs dark:border-zinc-800/90 dark:bg-[#111114]"
     >
       {/* Card Header */}
-      <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+      <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3 dark:border-zinc-800/80">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+            <h3 className="truncate text-sm font-semibold text-zinc-900 dark:text-zinc-50">
               {item.name}
             </h3>
             <span
@@ -171,7 +171,7 @@ export function ImageCard({
               {statusBadge.label}
             </span>
           </div>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
             {formatFileSize(item.size)}
             {item.width && item.height ? ` · ${item.width} × ${item.height} px` : ''}
             {item.processingMs !== null ? ` · ${(item.processingMs / 1000).toFixed(2)}s` : ''}
@@ -221,7 +221,7 @@ export function ImageCard({
                   />
                 </>
               ) : (
-                <div className="bg-checkerboard relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700">
+                <div className="bg-checkerboard relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-800">
                   {item.thumbnailUrl ? (
                     <img
                       src={item.thumbnailUrl}
@@ -231,7 +231,7 @@ export function ImageCard({
                       className="h-full w-full object-contain"
                     />
                   ) : (
-                    <ImageIcon className="h-8 w-8 text-slate-400" />
+                    <ImageIcon className="h-8 w-8 text-zinc-400" />
                   )}
                 </div>
               )}
@@ -348,7 +348,7 @@ export function ImageCard({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2, ease: 'easeOut' }}
-              className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-800 dark:bg-slate-950"
+              className="relative flex aspect-[4/3] w-full items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 dark:border-zinc-800 dark:bg-zinc-950"
             >
               {item.originalUrl ? (
                 <img
@@ -359,19 +359,19 @@ export function ImageCard({
                   className="h-full w-full object-contain opacity-45 blur-[1px]"
                 />
               ) : (
-                <ImageIcon className="h-10 w-10 text-slate-400" />
+                <ImageIcon className="h-10 w-10 text-zinc-400" />
               )}
 
-              <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-900/35 px-6 text-center backdrop-blur-[2px]">
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/40 px-6 text-center backdrop-blur-[2px]">
                 {item.status === 'queued' ? (
-                  <div className="rounded-xl bg-white/95 px-4 py-2.5 shadow-sm dark:bg-slate-900/95">
-                    <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
+                  <div className="rounded-xl bg-white/95 px-4 py-2.5 shadow-sm dark:bg-zinc-900/95">
+                    <p className="text-xs font-medium text-zinc-800 dark:text-zinc-200">
                       Waiting in queue...
                     </p>
                   </div>
                 ) : (
-                  <div className="w-full max-w-xs rounded-xl bg-white/95 p-4 shadow-md dark:bg-slate-900/95">
-                    <div className="flex items-center justify-between gap-2 text-xs font-medium text-slate-800 dark:text-slate-100">
+                  <div className="w-full max-w-xs rounded-xl bg-white/95 p-4 shadow-md dark:bg-zinc-900/95">
+                    <div className="flex items-center justify-between gap-2 text-xs font-medium text-zinc-800 dark:text-zinc-100">
                       <span className="truncate">
                         {item.progress?.label ?? 'Removing background...'}
                       </span>
@@ -388,18 +388,18 @@ export function ImageCard({
                       aria-valuemin={0}
                       aria-valuemax={100}
                       aria-valuenow={progressPercent ?? undefined}
-                      className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
+                      className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800"
                     >
                       {progressPercent !== null ? (
                         <motion.div
-                          className="h-full w-full bg-teal-600 dark:bg-teal-400"
+                          className="h-full w-full bg-teal-700 dark:bg-teal-400"
                           style={{ transformOrigin: 'left' }}
                           initial={{ scaleX: 0 }}
                           animate={{ scaleX: progressPercent / 100 }}
                           transition={{ duration: 0.2, ease: 'easeOut' }}
                         />
                       ) : (
-                        <div className="h-full w-full animate-pulse bg-teal-600/60 dark:bg-teal-400/60" />
+                        <div className="h-full w-full animate-pulse bg-teal-700/60 dark:bg-teal-400/60" />
                       )}
                     </div>
                   </div>

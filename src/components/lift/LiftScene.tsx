@@ -40,10 +40,10 @@ interface TileSpec {
   rotSpeedZ: number;
 }
 
-const TEAL_PRIMARY = '#14b8a6';
-const TEAL_DEEP = '#0d9488';
-const TEAL_GRID_MINOR = '#113a38';
-const STUDIO_BG = '#0a0b0d';
+const TEAL_PRIMARY = '#2dd4bf';
+const TEAL_DEEP = '#0f766e';
+const TEAL_GRID_MINOR = '#162626';
+const STUDIO_BG = '#09090b';
 const FLOOR_Y = -1.35;
 
 function computeSlabSize(aspect: number, compactViewport: boolean): { width: number; height: number } {
@@ -128,7 +128,7 @@ function EmptyStudioWireframe({
       <mesh>
         <boxGeometry args={[1.85, 1.32, 0.06]} />
         <meshStandardMaterial
-          color="#11161d"
+          color="#111114"
           roughness={0.55}
           metalness={0.25}
           transparent
@@ -221,7 +221,7 @@ function DropScanSlab({
       {/* Dark backing slab */}
       <mesh position={[0, 0, -0.025]}>
         <boxGeometry args={[width + 0.08, height + 0.08, 0.04]} />
-        <meshStandardMaterial color="#12161d" roughness={0.45} metalness={0.35} />
+        <meshStandardMaterial color="#141418" roughness={0.45} metalness={0.35} />
       </mesh>
 
       {/* Teal rim accent */}
